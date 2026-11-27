@@ -1,0 +1,6 @@
+{
+  "name": "Queens Makeover",
+  "description": "Your Beauty, Our Royal Touch — Luxury bridal makeup booking, couture lehenga rental & purchase, and cosmetics boutique.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

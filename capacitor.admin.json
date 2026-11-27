@@ -1,0 +1,9 @@
+{
+  "appId": "com.queensmakeover.admin",
+  "appName": "Queens Admin",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#121215"
+  }
+}

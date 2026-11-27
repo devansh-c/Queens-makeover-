@@ -1,0 +1,2109 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  User as FirebaseUser,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  ADMIN_EMAIL,
+  APP_MODE,
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+} from '../firebase';
+import {
+  addDaysISO,
+  COSMETIC_PRODUCTS,
+  getTomorrowISO,
+  LEHENGAS,
+  MAKEUP_PACKAGES,
+  TESTIMONIALS,
+} from '../data/catalog';
+import {
+  AppTab,
+  CartItem,
+  CosmeticOrder,
+  CosmeticProduct,
+  CustomerUser,
+  LehengaBooking,
+  LehengaItem,
+  MakeupAppointment,
+  MakeupPackage,
+  PaymentMethod,
+  StudioSettings,
+  Testimonial,
+} from '../types';
+
+const STORAGE_KEYS = {
+  users: 'qm_users_v1',
+  session: 'qm_session_user_id_v1',
+  appointments: 'qm_appointments_v1',
+  lehengaBookings: 'qm_lehenga_bookings_v1',
+  orders: 'qm_orders_v1',
+  cart: 'qm_cart_v1',
+  wishlist: 'qm_wishlist_v1',
+  makeupPackages: 'qm_makeup_packages_v1',
+  lehengas: 'qm_lehengas_v1',
+  cosmetics: 'qm_cosmetics_v1',
+  testimonials: 'qm_testimonials_v1',
+  settings: 'qm_studio_settings_v1',
+  manualBlockedSlots: 'qm_manual_blocked_slots_v1',
+  adminUnlocked: 'qm_admin_unlocked_v1',
+  adminPinHash: 'qm_admin_pin_hash_v1',
+};
+
+const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
+  brandName: 'QUEENS MAKEOVER',
+  tagline: 'Your Beauty, Our Royal Touch',
+  promoEnabled: true,
+  promoLabel: 'Bridal Season Privilege',
+  promoMessage: 'for 15% off luxury cosmetics & complimentary studio lehenga fitting',
+  promoCode: 'ROYAL15',
+  promoDiscountPercent: 15,
+  freeShippingThreshold: 1999,
+  whatsappPhone: '919876543210',
+  studioAddress: '14 Royal Arcade, Linking Road, Mumbai',
+  studioHours: '07:00 AM – 09:00 PM',
+};
+
+interface CloudSlotLock {
+  key: string;
+  date: string;
+  timeSlot: string;
+  source: 'booked' | 'admin_blocked';
+  bookingId?: string;
+  ownerUid: string;
+}
+
+function makeSlotKey(date: string, timeSlot: string): string {
+  const safeSlot = timeSlot.replace(/[^a-zA-Z0-9]/g, '');
+  return `${date}_${safeSlot}`;
+}
+
+function toISOStringSafe(val: unknown): string {
+  if (val instanceof Timestamp) return val.toDate().toISOString();
+  if (typeof val === 'string' && val.length > 0) return val;
+  if (val && typeof val === 'object' && 'toDate' in val && typeof (val as { toDate: () => Date }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString();
+  }
+  return new Date().toISOString();
+}
+
+async function hashSecret(secret: string): Promise<string> {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const data = new TextEncoder().encode(`queens_makeover_salt::${secret}`);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(hashBuffer))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Deterministic fallback if Web Crypto is unavailable
+  }
+  let hash = 5381;
+  for (let i = 0; i < secret.length; i++) {
+    hash = (hash * 33) ^ secret.charCodeAt(i);
+  }
+  return `fb_${(hash >>> 0).toString(16)}`;
+}
+
+function loadFromStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function generateBookingId(prefix: string): string {
+  const random = Math.floor(100000 + Math.random() * 900000);
+  return `QM-${prefix}-${random}`;
+}
+
+function getInitialSeededAppointments(): MakeupAppointment[] {
+  const tomorrow = getTomorrowISO(1);
+  const dayAfter = getTomorrowISO(2);
+  return [
+    {
+      bookingId: 'QM-MKP-410289',
+      userId: 'seed-studio-1',
+      packageId: MAKEUP_PACKAGES[1].id,
+      packageName: MAKEUP_PACKAGES[1].name,
+      category: MAKEUP_PACKAGES[1].category,
+      date: tomorrow,
+      timeSlot: '09:30 AM',
+      price: MAKEUP_PACKAGES[1].price,
+      paidAmount: MAKEUP_PACKAGES[1].price,
+      paymentPlan: 'Full Payment',
+      paymentMethod: 'UPI (GPay / PhonePe / Paytm)',
+      status: 'Artist Assigned',
+      customerName: 'Riya Sharma',
+      customerPhone: '9820112233',
+      customerEmail: 'riya@example.com',
+      venueType: 'Queens Studio',
+      address: 'Queens Makeover Royal Studio',
+      notes: 'Bridal drape included',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      bookingId: 'QM-MKP-410312',
+      userId: 'seed-studio-2',
+      packageId: MAKEUP_PACKAGES[0].id,
+      packageName: MAKEUP_PACKAGES[0].name,
+      category: MAKEUP_PACKAGES[0].category,
+      date: tomorrow,
+      timeSlot: '02:30 PM',
+      price: MAKEUP_PACKAGES[0].price,
+      paidAmount: Math.round(MAKEUP_PACKAGES[0].price * 0.25),
+      paymentPlan: '25% Booking Advance',
+      paymentMethod: 'Credit / Debit Card',
+      status: 'Confirmed',
+      customerName: 'Neha Verma',
+      customerPhone: '9820445566',
+      customerEmail: 'neha@example.com',
+      venueType: 'Client Venue',
+      address: 'Taj Ballroom Suite',
+      notes: '',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      bookingId: 'QM-MKP-410498',
+      userId: 'seed-studio-3',
+      packageId: MAKEUP_PACKAGES[2].id,
+      packageName: MAKEUP_PACKAGES[2].name,
+      category: MAKEUP_PACKAGES[2].category,
+      date: dayAfter,
+      timeSlot: '07:00 AM',
+      price: MAKEUP_PACKAGES[2].price,
+      paidAmount: MAKEUP_PACKAGES[2].price,
+      paymentPlan: 'Full Payment',
+      paymentMethod: 'UPI (GPay / PhonePe / Paytm)',
+      status: 'Confirmed',
+      customerName: 'Priya Nair',
+      customerPhone: '9820778899',
+      customerEmail: 'priya@example.com',
+      venueType: 'Queens Studio',
+      address: 'Queens Makeover Royal Studio',
+      notes: '',
+      createdAt: new Date().toISOString(),
+    },
+  ];
+}
+
+function getInitialSeededLehengaBookings(): LehengaBooking[] {
+  const start = getTomorrowISO(4);
+  return [
+    {
+      bookingId: 'QM-LHG-772104',
+      userId: 'seed-studio-1',
+      lehengaId: LEHENGAS[4].id,
+      lehengaName: LEHENGAS[4].name,
+      mode: 'rent',
+      size: 'M',
+      colorName: LEHENGAS[4].colors[0].name,
+      colorHex: LEHENGAS[4].colors[0].hex,
+      eventDate: start,
+      rentalDays: 3,
+      endDate: addDaysISO(start, 2),
+      totalAmount: LEHENGAS[4].rentalPrice + LEHENGAS[4].securityDeposit,
+      paymentMethod: 'UPI (GPay / PhonePe / Paytm)',
+      status: 'Confirmed',
+      customerName: 'Aarohi Kapoor',
+      customerPhone: '9811223344',
+      customerEmail: 'aarohi@example.com',
+      address: 'Bandra West, Mumbai',
+      createdAt: new Date().toISOString(),
+    },
+  ];
+}
+
+export interface BookMakeupInput {
+  packageId: string;
+  date: string;
+  timeSlot: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  venueType: 'Queens Studio' | 'Client Venue';
+  address: string;
+  notes: string;
+  paymentMethod: PaymentMethod;
+  paymentPlan: 'Full Payment' | '25% Booking Advance';
+}
+
+export interface BookLehengaInput {
+  lehengaId: string;
+  mode: 'rent' | 'buy';
+  size: string;
+  colorName: string;
+  colorHex: string;
+  eventDate: string;
+  rentalDays: number;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  address: string;
+  paymentMethod: PaymentMethod;
+}
+
+export interface PlaceOrderInput {
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  address: string;
+  paymentMethod: PaymentMethod;
+  promoCode: string | null;
+}
+
+interface StoreContextValue {
+  activeTab: AppTab;
+  setActiveTab: (tab: AppTab) => void;
+  selectedMakeupPackageId: string | null;
+  setSelectedMakeupPackageId: (id: string | null) => void;
+  navigateToMakeupBooking: (packageId?: string) => void;
+  cartOpen: boolean;
+  setCartOpen: (open: boolean) => void;
+  toast: string | null;
+  showToast: (message: string) => void;
+
+  // Firebase Cloud Auth & Live Sync State
+  firebaseUser: FirebaseUser | null;
+  authReady: boolean;
+  isCloudAdmin: boolean;
+  cloudConnected: boolean;
+  signInWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  seedCloudCatalog: () => Promise<void>;
+
+  // Dynamic Catalog & Settings (Controlled by Admin Panel & Synced via Firestore)
+  makeupPackages: MakeupPackage[];
+  lehengas: LehengaItem[];
+  cosmeticProducts: CosmeticProduct[];
+  testimonials: Testimonial[];
+  studioSettings: StudioSettings;
+  manualBlockedSlots: Record<string, string[]>;
+
+  // Admin Access & Controls
+  isAdminUnlocked: boolean;
+  unlockAdmin: (pin: string) => Promise<{ ok: boolean; error?: string }>;
+  lockAdmin: () => void;
+  updateAdminPin: (newPin: string) => Promise<{ ok: boolean; error?: string }>;
+  updateStudioSettings: (updates: Partial<StudioSettings>) => void;
+  toggleManualBlockedSlot: (date: string, timeSlot: string) => void;
+  resetDemoData: () => void;
+
+  // Admin CRUD: Makeup Packages & Appointments
+  addMakeupPackage: (pkg: Omit<MakeupPackage, 'id'>) => void;
+  updateMakeupPackage: (id: string, updates: Partial<MakeupPackage>) => void;
+  deleteMakeupPackage: (id: string) => void;
+  updateAppointmentStatus: (bookingId: string, status: MakeupAppointment['status']) => void;
+  deleteAppointment: (bookingId: string) => void;
+
+  // Admin CRUD: Lehengas & Bookings
+  addLehenga: (item: Omit<LehengaItem, 'id'>) => void;
+  updateLehenga: (id: string, updates: Partial<LehengaItem>) => void;
+  deleteLehenga: (id: string) => void;
+  updateLehengaBookingStatus: (bookingId: string, status: LehengaBooking['status']) => void;
+  deleteLehengaBooking: (bookingId: string) => void;
+
+  // Admin CRUD: Cosmetics & Orders
+  addCosmeticProduct: (item: Omit<CosmeticProduct, 'id'>) => void;
+  updateCosmeticProduct: (id: string, updates: Partial<CosmeticProduct>) => void;
+  deleteCosmeticProduct: (id: string) => void;
+  updateOrderStatus: (orderId: string, status: CosmeticOrder['status']) => void;
+  deleteOrder: (orderId: string) => void;
+
+  // Admin CRUD: Testimonials & Customers
+  users: CustomerUser[];
+  addTestimonial: (t: Omit<Testimonial, 'id'>) => void;
+  deleteTestimonial: (id: string) => void;
+
+  // Auth & Profile
+  currentUser: CustomerUser | null;
+  signUp: (input: {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+    password: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  login: (identifier: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => void;
+  updateProfile: (updates: {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+  }) => { ok: boolean; error?: string };
+  requestPasswordReset: (identifier: string) => { ok: boolean; code?: string; error?: string };
+  confirmPasswordReset: (
+    identifier: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+
+  // Makeup Appointments
+  appointments: MakeupAppointment[];
+  userAppointments: MakeupAppointment[];
+  getBookedSlotsForDate: (date: string) => string[];
+  isSlotBooked: (date: string, timeSlot: string) => boolean;
+  bookMakeupAppointment: (
+    input: BookMakeupInput
+  ) => { ok: boolean; appointment?: MakeupAppointment; error?: string };
+  cancelAppointment: (bookingId: string) => void;
+
+  // Lehenga Bookings
+  lehengaBookings: LehengaBooking[];
+  userLehengaBookings: LehengaBooking[];
+  checkLehengaAvailability: (
+    lehengaId: string,
+    startDate: string,
+    rentalDays: number
+  ) => { available: boolean; conflictRange?: string };
+  bookLehenga: (
+    input: BookLehengaInput
+  ) => { ok: boolean; booking?: LehengaBooking; error?: string };
+
+  // Cosmetics Cart & Orders
+  cart: CartItem[];
+  cartCount: number;
+  cartSubtotal: number;
+  addToCart: (productId: string, qty?: number) => void;
+  updateCartQuantity: (productId: string, quantity: number) => void;
+  removeFromCart: (productId: string) => void;
+  clearCart: () => void;
+  orders: CosmeticOrder[];
+  userOrders: CosmeticOrder[];
+  placeCosmeticOrder: (
+    input: PlaceOrderInput
+  ) => { ok: boolean; order?: CosmeticOrder; error?: string };
+
+  // Wishlist (Lehenga & Cosmetic IDs)
+  wishlist: string[];
+  toggleWishlist: (itemId: string, label?: string) => void;
+  isWishlisted: (itemId: string) => boolean;
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null);
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    APP_MODE === 'admin' ? 'admin' : 'home'
+  );
+  const [fatalError, setFatalError] = useState<Error | null>(null);
+
+  // Firebase Auth & Cloud Sync State
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [cloudConnected, setCloudConnected] = useState(false);
+  const [cloudSlotLocks, setCloudSlotLocks] = useState<CloudSlotLock[]>([]);
+  const [cloudProfile, setCloudProfile] = useState<CustomerUser | null>(null);
+  const hasAttemptedAutoSeed = useRef(false);
+  const firestorePackagesCount = useRef<number | null>(null);
+
+  const [makeupPackages, setMakeupPackages] = useState<MakeupPackage[]>(() =>
+    loadFromStorage<MakeupPackage[]>(STORAGE_KEYS.makeupPackages, MAKEUP_PACKAGES)
+  );
+  const [lehengas, setLehengas] = useState<LehengaItem[]>(() =>
+    loadFromStorage<LehengaItem[]>(STORAGE_KEYS.lehengas, LEHENGAS)
+  );
+  const [cosmeticProducts, setCosmeticProducts] = useState<CosmeticProduct[]>(() =>
+    loadFromStorage<CosmeticProduct[]>(STORAGE_KEYS.cosmetics, COSMETIC_PRODUCTS)
+  );
+  const [testimonials, setTestimonials] = useState<Testimonial[]>(() =>
+    loadFromStorage<Testimonial[]>(STORAGE_KEYS.testimonials, TESTIMONIALS)
+  );
+  const [studioSettings, setStudioSettings] = useState<StudioSettings>(() =>
+    loadFromStorage<StudioSettings>(STORAGE_KEYS.settings, DEFAULT_STUDIO_SETTINGS)
+  );
+  const [manualBlockedSlots, setManualBlockedSlots] = useState<Record<string, string[]>>(() =>
+    loadFromStorage<Record<string, string[]>>(STORAGE_KEYS.manualBlockedSlots, {})
+  );
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(() =>
+    loadFromStorage<boolean>(STORAGE_KEYS.adminUnlocked, false)
+  );
+  const [adminPinHash, setAdminPinHash] = useState<string | null>(() =>
+    loadFromStorage<string | null>(STORAGE_KEYS.adminPinHash, null)
+  );
+
+  const [selectedMakeupPackageId, setSelectedMakeupPackageId] = useState<string | null>(
+    () => makeupPackages[1]?.id ?? makeupPackages[0]?.id ?? null
+  );
+  const [cartOpen, setCartOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [users, setUsers] = useState<CustomerUser[]>(() =>
+    loadFromStorage<CustomerUser[]>(STORAGE_KEYS.users, [])
+  );
+  const [sessionUserId, setSessionUserId] = useState<string | null>(() =>
+    loadFromStorage<string | null>(STORAGE_KEYS.session, null)
+  );
+  const [appointments, setAppointments] = useState<MakeupAppointment[]>(() =>
+    loadFromStorage<MakeupAppointment[]>(
+      STORAGE_KEYS.appointments,
+      getInitialSeededAppointments()
+    )
+  );
+  const [lehengaBookings, setLehengaBookings] = useState<LehengaBooking[]>(() =>
+    loadFromStorage<LehengaBooking[]>(
+      STORAGE_KEYS.lehengaBookings,
+      getInitialSeededLehengaBookings()
+    )
+  );
+  const [orders, setOrders] = useState<CosmeticOrder[]>(() =>
+    loadFromStorage<CosmeticOrder[]>(STORAGE_KEYS.orders, [])
+  );
+  const [cart, setCart] = useState<CartItem[]>(() =>
+    loadFromStorage<CartItem[]>(STORAGE_KEYS.cart, [])
+  );
+  const [wishlist, setWishlist] = useState<string[]>(() =>
+    loadFromStorage<string[]>(STORAGE_KEYS.wishlist, [LEHENGAS[0].id])
+  );
+
+  const reportFirestoreError = useCallback(
+    (error: unknown, operationType: OperationType, path: string | null) => {
+      try {
+        handleFirestoreError(error, operationType, path);
+      } catch (wrapped) {
+        setFatalError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+    []
+  );
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+  }, []);
+
+  // LocalStorage fallback cache sync
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users));
+  }, [users]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(sessionUserId));
+  }, [sessionUserId]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.appointments, JSON.stringify(appointments));
+  }, [appointments]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.lehengaBookings, JSON.stringify(lehengaBookings));
+  }, [lehengaBookings]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
+  }, [orders]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cart));
+  }, [cart]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(wishlist));
+  }, [wishlist]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.makeupPackages, JSON.stringify(makeupPackages));
+  }, [makeupPackages]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.lehengas, JSON.stringify(lehengas));
+  }, [lehengas]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.cosmetics, JSON.stringify(cosmeticProducts));
+  }, [cosmeticProducts]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.testimonials, JSON.stringify(testimonials));
+  }, [testimonials]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(studioSettings));
+  }, [studioSettings]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.manualBlockedSlots, JSON.stringify(manualBlockedSlots));
+  }, [manualBlockedSlots]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.adminUnlocked, JSON.stringify(isAdminUnlocked));
+  }, [isAdminUnlocked]);
+  useEffect(() => {
+    if (adminPinHash) {
+      localStorage.setItem(STORAGE_KEYS.adminPinHash, JSON.stringify(adminPinHash));
+    }
+  }, [adminPinHash]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  // 1. Firebase Auth State Listener & Admin Role Verification
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+      if (!fbUser) {
+        setIsCloudAdmin(false);
+        setCloudProfile(null);
+        setAuthReady(true);
+        return;
+      }
+
+      const emailMatchesOwner =
+        fbUser.emailVerified &&
+        (fbUser.email ?? '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
+
+      if (emailMatchesOwner) {
+        setIsCloudAdmin(true);
+        setIsAdminUnlocked(true);
+      } else if (fbUser.emailVerified) {
+        try {
+          const adminDoc = await getDoc(doc(db, 'admins', fbUser.uid));
+          const granted = adminDoc.exists();
+          setIsCloudAdmin(granted);
+          if (granted) setIsAdminUnlocked(true);
+        } catch {
+          setIsCloudAdmin(false);
+        }
+      } else {
+        setIsCloudAdmin(false);
+      }
+
+      // Ensure private user profile doc exists in Firestore
+      if (fbUser.emailVerified) {
+        const userRef = doc(db, 'users', fbUser.uid);
+        try {
+          const snap = await getDoc(userRef);
+          if (!snap.exists()) {
+            await setDoc(userRef, {
+              id: fbUser.uid,
+              name: (fbUser.displayName || 'Queens Guest').slice(0, 100),
+              email: (fbUser.email || '').toLowerCase().slice(0, 160),
+              phone: '',
+              address: '',
+              wishlist: wishlist.slice(0, 100),
+              cart: cart.slice(0, 50),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch (err) {
+          reportFirestoreError(err, OperationType.WRITE, `users/${fbUser.uid}`);
+        }
+      }
+
+      setAuthReady(true);
+    });
+    return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reportFirestoreError]);
+
+  // 2. Public Real-Time Catalog & Slot Locks Subscriptions
+  useEffect(() => {
+    const unsubSettings = onSnapshot(
+      doc(db, 'studioSettings', 'main'),
+      (snap) => {
+        setCloudConnected(true);
+        if (snap.exists()) {
+          const d = snap.data();
+          setStudioSettings({
+            brandName: String(d.brandName ?? DEFAULT_STUDIO_SETTINGS.brandName),
+            tagline: String(d.tagline ?? DEFAULT_STUDIO_SETTINGS.tagline),
+            promoEnabled: Boolean(d.promoEnabled ?? DEFAULT_STUDIO_SETTINGS.promoEnabled),
+            promoLabel: String(d.promoLabel ?? DEFAULT_STUDIO_SETTINGS.promoLabel),
+            promoMessage: String(d.promoMessage ?? DEFAULT_STUDIO_SETTINGS.promoMessage),
+            promoCode: String(d.promoCode ?? DEFAULT_STUDIO_SETTINGS.promoCode),
+            promoDiscountPercent: Number(
+              d.promoDiscountPercent ?? DEFAULT_STUDIO_SETTINGS.promoDiscountPercent
+            ),
+            freeShippingThreshold: Number(
+              d.freeShippingThreshold ?? DEFAULT_STUDIO_SETTINGS.freeShippingThreshold
+            ),
+            whatsappPhone: String(d.whatsappPhone ?? DEFAULT_STUDIO_SETTINGS.whatsappPhone),
+            studioAddress: String(d.studioAddress ?? DEFAULT_STUDIO_SETTINGS.studioAddress),
+            studioHours: String(d.studioHours ?? DEFAULT_STUDIO_SETTINGS.studioHours),
+          });
+        }
+      },
+      (err) => reportFirestoreError(err, OperationType.GET, 'studioSettings/main')
+    );
+
+    const unsubPackages = onSnapshot(
+      collection(db, 'makeupPackages'),
+      (snap) => {
+        setCloudConnected(true);
+        firestorePackagesCount.current = snap.size;
+        if (!snap.empty) {
+          const list = snap.docs.map((d) => d.data() as MakeupPackage);
+          setMakeupPackages(list);
+        }
+      },
+      (err) => reportFirestoreError(err, OperationType.LIST, 'makeupPackages')
+    );
+
+    const unsubLehengas = onSnapshot(
+      collection(db, 'lehengas'),
+      (snap) => {
+        if (!snap.empty) {
+          setLehengas(snap.docs.map((d) => d.data() as LehengaItem));
+        }
+      },
+      (err) => reportFirestoreError(err, OperationType.LIST, 'lehengas')
+    );
+
+    const unsubProducts = onSnapshot(
+      collection(db, 'cosmeticProducts'),
+      (snap) => {
+        if (!snap.empty) {
+          setCosmeticProducts(snap.docs.map((d) => d.data() as CosmeticProduct));
+        }
+      },
+      (err) => reportFirestoreError(err, OperationType.LIST, 'cosmeticProducts')
+    );
+
+    const unsubTestimonials = onSnapshot(
+      collection(db, 'testimonials'),
+      (snap) => {
+        if (!snap.empty) {
+          setTestimonials(snap.docs.map((d) => d.data() as Testimonial));
+        }
+      },
+      (err) => reportFirestoreError(err, OperationType.LIST, 'testimonials')
+    );
+
+    const unsubSlotLocks = onSnapshot(
+      collection(db, 'slotLocks'),
+      (snap) => {
+        const locks: CloudSlotLock[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            key: d.id,
+            date: String(data.date ?? ''),
+            timeSlot: String(data.timeSlot ?? ''),
+            source: data.source === 'admin_blocked' ? 'admin_blocked' : 'booked',
+            bookingId: data.bookingId ? String(data.bookingId) : undefined,
+            ownerUid: String(data.ownerUid ?? ''),
+          };
+        });
+        setCloudSlotLocks(locks);
+
+        // Reflect admin_blocked locks inside manualBlockedSlots map for Admin UI
+        const adminMap: Record<string, string[]> = {};
+        for (const l of locks) {
+          if (l.source === 'admin_blocked' && l.date && l.timeSlot) {
+            if (!adminMap[l.date]) adminMap[l.date] = [];
+            if (!adminMap[l.date].includes(l.timeSlot)) {
+              adminMap[l.date].push(l.timeSlot);
+            }
+          }
+        }
+        setManualBlockedSlots(adminMap);
+      },
+      (err) => reportFirestoreError(err, OperationType.LIST, 'slotLocks')
+    );
+
+    return () => {
+      unsubSettings();
+      unsubPackages();
+      unsubLehengas();
+      unsubProducts();
+      unsubTestimonials();
+      unsubSlotLocks();
+    };
+  }, [reportFirestoreError]);
+
+  // 3. Authenticated Private User & Admin Real-Time Subscriptions
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !firebaseUser.emailVerified) return;
+
+    const unsubProfile = onSnapshot(
+      doc(db, 'users', firebaseUser.uid),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          const profile: CustomerUser = {
+            id: String(d.id ?? firebaseUser.uid),
+            name: String(d.name ?? firebaseUser.displayName ?? 'Queens Guest'),
+            email: String(d.email ?? firebaseUser.email ?? ''),
+            phone: String(d.phone ?? ''),
+            address: String(d.address ?? ''),
+            passwordHash: '',
+            createdAt: toISOStringSafe(d.createdAt),
+          };
+          setCloudProfile(profile);
+          if (Array.isArray(d.wishlist)) {
+            setWishlist(d.wishlist.filter((x): x is string => typeof x === 'string'));
+          }
+          if (Array.isArray(d.cart)) {
+            setCart(d.cart as CartItem[]);
+          }
+        }
+      },
+      (err) => reportFirestoreError(err, OperationType.GET, `users/${firebaseUser.uid}`)
+    );
+
+    const apptQuery = isCloudAdmin
+      ? collection(db, 'appointments')
+      : query(collection(db, 'appointments'), where('userId', '==', firebaseUser.uid));
+
+    const unsubAppointments = onSnapshot(
+      apptQuery,
+      (snap) => {
+        const list: MakeupAppointment[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              bookingId: String(data.bookingId ?? d.id),
+              userId: String(data.userId ?? ''),
+              packageId: String(data.packageId ?? ''),
+              packageName: String(data.packageName ?? ''),
+              category: data.category as MakeupAppointment['category'],
+              date: String(data.date ?? ''),
+              timeSlot: String(data.timeSlot ?? ''),
+              price: Number(data.price ?? 0),
+              paidAmount: Number(data.paidAmount ?? 0),
+              paymentPlan: data.paymentPlan as MakeupAppointment['paymentPlan'],
+              paymentMethod: data.paymentMethod as PaymentMethod,
+              status: data.status as MakeupAppointment['status'],
+              customerName: String(data.customerName ?? ''),
+              customerPhone: String(data.customerPhone ?? ''),
+              customerEmail: String(data.customerEmail ?? ''),
+              venueType: data.venueType as MakeupAppointment['venueType'],
+              address: String(data.address ?? ''),
+              notes: String(data.notes ?? ''),
+              createdAt: toISOStringSafe(data.createdAt),
+            };
+          })
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        setAppointments(list);
+      },
+      (err) => reportFirestoreError(err, OperationType.LIST, 'appointments')
+    );
+
+    const lehengaQuery = isCloudAdmin
+      ? collection(db, 'lehengaBookings')
+      : query(collection(db, 'lehengaBookings'), where('userId', '==', firebaseUser.uid));
+
+    const unsubLehengaBookings = onSnapshot(
+      lehengaQuery,
+      (snap) => {
+        const list: LehengaBooking[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              bookingId: String(data.bookingId ?? d.id),
+              userId: String(data.userId ?? ''),
+              lehengaId: String(data.lehengaId ?? ''),
+              lehengaName: String(data.lehengaName ?? ''),
+              mode: (data.mode === 'buy' ? 'buy' : 'rent') as LehengaBooking['mode'],
+              size: String(data.size ?? 'M'),
+              colorName: String(data.colorName ?? ''),
+              colorHex: String(data.colorHex ?? '#BE185D'),
+              eventDate: String(data.eventDate ?? ''),
+              rentalDays: Number(data.rentalDays ?? 0),
+              endDate: String(data.endDate ?? ''),
+              totalAmount: Number(data.totalAmount ?? 0),
+              paymentMethod: data.paymentMethod as PaymentMethod,
+              status: data.status as LehengaBooking['status'],
+              customerName: String(data.customerName ?? ''),
+              customerPhone: String(data.customerPhone ?? ''),
+              customerEmail: String(data.customerEmail ?? ''),
+              address: String(data.address ?? ''),
+              createdAt: toISOStringSafe(data.createdAt),
+            };
+          })
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        setLehengaBookings(list);
+      },
+      (err) => reportFirestoreError(err, OperationType.LIST, 'lehengaBookings')
+    );
+
+    const ordersQuery = isCloudAdmin
+      ? collection(db, 'orders')
+      : query(collection(db, 'orders'), where('userId', '==', firebaseUser.uid));
+
+    const unsubOrders = onSnapshot(
+      ordersQuery,
+      (snap) => {
+        const list: CosmeticOrder[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              orderId: String(data.orderId ?? d.id),
+              userId: String(data.userId ?? ''),
+              items: Array.isArray(data.items) ? data.items : [],
+              subtotal: Number(data.subtotal ?? 0),
+              discount: Number(data.discount ?? 0),
+              promoCode: data.promoCode ? String(data.promoCode) : null,
+              shipping: Number(data.shipping ?? 0),
+              total: Number(data.total ?? 0),
+              paymentMethod: data.paymentMethod as PaymentMethod,
+              status: data.status as CosmeticOrder['status'],
+              customerName: String(data.customerName ?? ''),
+              customerPhone: String(data.customerPhone ?? ''),
+              customerEmail: String(data.customerEmail ?? ''),
+              address: String(data.address ?? ''),
+              createdAt: toISOStringSafe(data.createdAt),
+            };
+          })
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        setOrders(list);
+      },
+      (err) => reportFirestoreError(err, OperationType.LIST, 'orders')
+    );
+
+    let unsubUsers = () => {};
+    if (isCloudAdmin) {
+      unsubUsers = onSnapshot(
+        collection(db, 'users'),
+        (snap) => {
+          const list: CustomerUser[] = snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: String(data.id ?? d.id),
+              name: String(data.name ?? ''),
+              email: String(data.email ?? ''),
+              phone: String(data.phone ?? ''),
+              address: String(data.address ?? ''),
+              passwordHash: '',
+              createdAt: toISOStringSafe(data.createdAt),
+            };
+          });
+          setUsers(list);
+        },
+        (err) => reportFirestoreError(err, OperationType.LIST, 'users')
+      );
+    }
+
+    return () => {
+      unsubProfile();
+      unsubAppointments();
+      unsubLehengaBookings();
+      unsubOrders();
+      unsubUsers();
+    };
+  }, [authReady, firebaseUser, isCloudAdmin, reportFirestoreError]);
+
+  // Seed default Queens Makeover catalog into Firestore (Admin only)
+  const seedCloudCatalog = useCallback(async () => {
+    if (!isCloudAdmin) {
+      showToast('Sign in with your studio owner Google account to sync cloud defaults');
+      return;
+    }
+    try {
+      await setDoc(doc(db, 'studioSettings', 'main'), {
+        ...DEFAULT_STUDIO_SETTINGS,
+        updatedAt: serverTimestamp(),
+      });
+      await Promise.all([
+        ...MAKEUP_PACKAGES.map((pkg) =>
+          setDoc(doc(db, 'makeupPackages', pkg.id), {
+            id: pkg.id,
+            name: pkg.name,
+            category: pkg.category,
+            description: pkg.description,
+            price: pkg.price,
+            duration: pkg.duration,
+            includedServices: pkg.includedServices,
+            visualPalette: pkg.visualPalette,
+            featured: Boolean(pkg.featured),
+            venueSupport: pkg.venueSupport,
+          })
+        ),
+        ...LEHENGAS.map((l) =>
+          setDoc(doc(db, 'lehengas', l.id), {
+            id: l.id,
+            name: l.name,
+            category: l.category,
+            description: l.description,
+            fabric: l.fabric,
+            embroidery: l.embroidery,
+            sizes: l.sizes,
+            colors: l.colors,
+            rentalPrice: l.rentalPrice,
+            extraDayPrice: l.extraDayPrice,
+            purchasePrice: l.purchasePrice,
+            securityDeposit: l.securityDeposit,
+            availabilityStatus: l.availabilityStatus,
+            gallery: l.gallery,
+            featured: Boolean(l.featured),
+          })
+        ),
+        ...COSMETIC_PRODUCTS.map((p) =>
+          setDoc(doc(db, 'cosmeticProducts', p.id), {
+            id: p.id,
+            name: p.name,
+            brand: p.brand,
+            category: p.category,
+            description: p.description,
+            price: p.price,
+            mrp: p.mrp,
+            rating: p.rating,
+            reviewCount: p.reviewCount,
+            volume: p.volume,
+            shadeOrNote: p.shadeOrNote,
+            visualType: p.visualType,
+            accentHex: p.accentHex,
+            bestSeller: Boolean(p.bestSeller),
+            inStock: Boolean(p.inStock),
+          })
+        ),
+        ...TESTIMONIALS.map((t) =>
+          setDoc(doc(db, 'testimonials', t.id), {
+            id: t.id,
+            name: t.name,
+            event: t.event,
+            city: t.city,
+            service: t.service,
+            quote: t.quote,
+            rating: t.rating,
+          })
+        ),
+      ]);
+      showToast('Live cloud catalog initialized in Firebase');
+    } catch (err) {
+      reportFirestoreError(err, OperationType.WRITE, 'studioSettings/main');
+    }
+  }, [isCloudAdmin, reportFirestoreError, showToast]);
+
+  // Auto-seed Firestore once if verified Admin signs in and cloud catalog is empty
+  useEffect(() => {
+    if (
+      isCloudAdmin &&
+      !hasAttemptedAutoSeed.current &&
+      firestorePackagesCount.current === 0
+    ) {
+      hasAttemptedAutoSeed.current = true;
+      void seedCloudCatalog();
+    }
+  }, [isCloudAdmin, seedCloudCatalog, cloudConnected]);
+
+  const currentUser = useMemo(() => {
+    if (cloudProfile) return cloudProfile;
+    return users.find((u) => u.id === sessionUserId) ?? null;
+  }, [cloudProfile, users, sessionUserId]);
+
+  const navigateToMakeupBooking = (packageId?: string) => {
+    if (packageId) setSelectedMakeupPackageId(packageId);
+    setActiveTab('makeup');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Google Sign-In via Firebase Auth
+  const signInWithGoogle = async (): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const user = result.user;
+      showToast(`Signed in with Google · ${user.displayName || user.email}`);
+      return { ok: true };
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : 'Google Sign-In was cancelled or blocked.';
+      return { ok: false, error: msg };
+    }
+  };
+
+  // Admin Access & Settings Handlers
+  const unlockAdmin = async (pin: string) => {
+    const cleanPin = pin.trim();
+    if (!cleanPin) return { ok: false, error: 'Please enter the Admin PIN.' };
+    const candidateHash = await hashSecret(cleanPin);
+    const expectedHash = adminPinHash ?? (await hashSecret('2026'));
+    if (candidateHash !== expectedHash) {
+      return { ok: false, error: 'Invalid Admin PIN. Default studio PIN is 2026.' };
+    }
+    setIsAdminUnlocked(true);
+    showToast('Admin Control Center unlocked');
+    return { ok: true };
+  };
+
+  const lockAdmin = () => {
+    setIsAdminUnlocked(false);
+    showToast('Admin session locked');
+  };
+
+  const updateAdminPin = async (newPin: string) => {
+    const clean = newPin.trim();
+    if (clean.length < 4) {
+      return { ok: false, error: 'Admin PIN must be at least 4 characters.' };
+    }
+    const hashed = await hashSecret(clean);
+    setAdminPinHash(hashed);
+    showToast('Admin PIN updated securely');
+    return { ok: true };
+  };
+
+  const updateStudioSettings = (updates: Partial<StudioSettings>) => {
+    const merged: StudioSettings = { ...studioSettings, ...updates };
+    setStudioSettings(merged);
+    if (isCloudAdmin) {
+      void setDoc(doc(db, 'studioSettings', 'main'), {
+        brandName: merged.brandName.slice(0, 80),
+        tagline: merged.tagline.slice(0, 140),
+        promoEnabled: Boolean(merged.promoEnabled),
+        promoLabel: merged.promoLabel.slice(0, 80),
+        promoMessage: merged.promoMessage.slice(0, 200),
+        promoCode: merged.promoCode.slice(0, 32),
+        promoDiscountPercent: Math.min(90, Math.max(0, Number(merged.promoDiscountPercent))),
+        freeShippingThreshold: Math.max(0, Number(merged.freeShippingThreshold)),
+        whatsappPhone: merged.whatsappPhone.slice(0, 20),
+        studioAddress: merged.studioAddress.slice(0, 240),
+        studioHours: merged.studioHours.slice(0, 80),
+        updatedAt: serverTimestamp(),
+      }).catch((err) => reportFirestoreError(err, OperationType.WRITE, 'studioSettings/main'));
+    }
+    showToast('Studio settings updated');
+  };
+
+  const toggleManualBlockedSlot = (date: string, timeSlot: string) => {
+    const current = manualBlockedSlots[date] ?? [];
+    const exists = current.includes(timeSlot);
+    const nextForDate = exists
+      ? current.filter((s) => s !== timeSlot)
+      : [...current, timeSlot];
+
+    setManualBlockedSlots((prev) => ({ ...prev, [date]: nextForDate }));
+
+    if (isCloudAdmin && firebaseUser) {
+      const slotKey = makeSlotKey(date, timeSlot);
+      if (exists) {
+        void deleteDoc(doc(db, 'slotLocks', slotKey)).catch((err) =>
+          reportFirestoreError(err, OperationType.DELETE, `slotLocks/${slotKey}`)
+        );
+      } else {
+        void setDoc(doc(db, 'slotLocks', slotKey), {
+          date,
+          timeSlot,
+          source: 'admin_blocked',
+          ownerUid: firebaseUser.uid,
+          createdAt: serverTimestamp(),
+        }).catch((err) =>
+          reportFirestoreError(err, OperationType.CREATE, `slotLocks/${slotKey}`)
+        );
+      }
+    }
+
+    showToast(exists ? `Released ${timeSlot} on ${date}` : `Blocked ${timeSlot} on ${date}`);
+  };
+
+  const resetDemoData = () => {
+    setMakeupPackages(MAKEUP_PACKAGES);
+    setLehengas(LEHENGAS);
+    setCosmeticProducts(COSMETIC_PRODUCTS);
+    setTestimonials(TESTIMONIALS);
+    setStudioSettings(DEFAULT_STUDIO_SETTINGS);
+    setManualBlockedSlots({});
+    if (isCloudAdmin) {
+      void seedCloudCatalog();
+    } else {
+      setAppointments(getInitialSeededAppointments());
+      setLehengaBookings(getInitialSeededLehengaBookings());
+      showToast('Catalog and studio defaults restored');
+    }
+  };
+
+  // Admin CRUD: Makeup Packages & Appointments
+  const addMakeupPackage = (pkg: Omit<MakeupPackage, 'id'>) => {
+    const created: MakeupPackage = {
+      ...pkg,
+      id: `mkp-${Date.now()}`,
+      featured: Boolean(pkg.featured),
+    };
+    setMakeupPackages((prev) => [created, ...prev]);
+    if (isCloudAdmin) {
+      void setDoc(doc(db, 'makeupPackages', created.id), {
+        id: created.id,
+        name: created.name.slice(0, 120),
+        category: created.category,
+        description: created.description.slice(0, 600),
+        price: Math.max(0, Number(created.price)),
+        duration: created.duration.slice(0, 40),
+        includedServices: created.includedServices.slice(0, 20),
+        visualPalette: created.visualPalette,
+        featured: Boolean(created.featured),
+        venueSupport: created.venueSupport.slice(0, 80),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.CREATE, `makeupPackages/${created.id}`)
+      );
+    }
+    showToast(`Added package: ${created.name}`);
+  };
+
+  const updateMakeupPackage = (id: string, updates: Partial<MakeupPackage>) => {
+    const current = makeupPackages.find((p) => p.id === id);
+    if (!current) return;
+    const updated: MakeupPackage = { ...current, ...updates };
+    setMakeupPackages((prev) => prev.map((p) => (p.id === id ? updated : p)));
+    if (isCloudAdmin) {
+      void setDoc(doc(db, 'makeupPackages', id), {
+        id: updated.id,
+        name: updated.name.slice(0, 120),
+        category: updated.category,
+        description: updated.description.slice(0, 600),
+        price: Math.max(0, Number(updated.price)),
+        duration: updated.duration.slice(0, 40),
+        includedServices: updated.includedServices.slice(0, 20),
+        visualPalette: updated.visualPalette,
+        featured: Boolean(updated.featured),
+        venueSupport: updated.venueSupport.slice(0, 80),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.UPDATE, `makeupPackages/${id}`)
+      );
+    }
+    showToast('Makeup package updated');
+  };
+
+  const deleteMakeupPackage = (id: string) => {
+    setMakeupPackages((prev) => prev.filter((p) => p.id !== id));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'makeupPackages', id)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `makeupPackages/${id}`)
+      );
+    }
+    showToast('Makeup package removed');
+  };
+
+  const updateAppointmentStatus = (
+    bookingId: string,
+    status: MakeupAppointment['status']
+  ) => {
+    const target = appointments.find((a) => a.bookingId === bookingId);
+    setAppointments((prev) =>
+      prev.map((a) => (a.bookingId === bookingId ? { ...a, status } : a))
+    );
+    if (isCloudAdmin) {
+      void updateDoc(doc(db, 'appointments', bookingId), {
+        status,
+        updatedAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.UPDATE, `appointments/${bookingId}`)
+      );
+      if (status === 'Cancelled' && target) {
+        const slotKey = makeSlotKey(target.date, target.timeSlot);
+        void deleteDoc(doc(db, 'slotLocks', slotKey)).catch(() => {});
+      }
+    }
+    showToast(`Appointment ${bookingId} marked as ${status}`);
+  };
+
+  const deleteAppointment = (bookingId: string) => {
+    const target = appointments.find((a) => a.bookingId === bookingId);
+    setAppointments((prev) => prev.filter((a) => a.bookingId !== bookingId));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'appointments', bookingId)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `appointments/${bookingId}`)
+      );
+      if (target) {
+        const slotKey = makeSlotKey(target.date, target.timeSlot);
+        void deleteDoc(doc(db, 'slotLocks', slotKey)).catch(() => {});
+      }
+    }
+    showToast(`Removed appointment ${bookingId}`);
+  };
+
+  // Admin CRUD: Lehengas & Bookings
+  const addLehenga = (item: Omit<LehengaItem, 'id'>) => {
+    const created: LehengaItem = {
+      ...item,
+      id: `lhg-${Date.now()}`,
+      featured: Boolean(item.featured),
+    };
+    setLehengas((prev) => [created, ...prev]);
+    if (isCloudAdmin) {
+      void setDoc(doc(db, 'lehengas', created.id), {
+        id: created.id,
+        name: created.name.slice(0, 120),
+        category: created.category,
+        description: created.description.slice(0, 600),
+        fabric: created.fabric.slice(0, 100),
+        embroidery: created.embroidery.slice(0, 120),
+        sizes: created.sizes.slice(0, 12),
+        colors: created.colors.slice(0, 12),
+        rentalPrice: Math.max(0, Number(created.rentalPrice)),
+        extraDayPrice: Math.max(0, Number(created.extraDayPrice)),
+        purchasePrice: Math.max(0, Number(created.purchasePrice)),
+        securityDeposit: Math.max(0, Number(created.securityDeposit)),
+        availabilityStatus: created.availabilityStatus,
+        gallery: created.gallery.slice(0, 10),
+        featured: Boolean(created.featured),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.CREATE, `lehengas/${created.id}`)
+      );
+    }
+    showToast(`Added lehenga: ${created.name}`);
+  };
+
+  const updateLehenga = (id: string, updates: Partial<LehengaItem>) => {
+    const current = lehengas.find((l) => l.id === id);
+    if (!current) return;
+    const updated: LehengaItem = { ...current, ...updates };
+    setLehengas((prev) => prev.map((l) => (l.id === id ? updated : l)));
+    if (isCloudAdmin) {
+      void setDoc(doc(db, 'lehengas', id), {
+        id: updated.id,
+        name: updated.name.slice(0, 120),
+        category: updated.category,
+        description: updated.description.slice(0, 600),
+        fabric: updated.fabric.slice(0, 100),
+        embroidery: updated.embroidery.slice(0, 120),
+        sizes: updated.sizes.slice(0, 12),
+        colors: updated.colors.slice(0, 12),
+        rentalPrice: Math.max(0, Number(updated.rentalPrice)),
+        extraDayPrice: Math.max(0, Number(updated.extraDayPrice)),
+        purchasePrice: Math.max(0, Number(updated.purchasePrice)),
+        securityDeposit: Math.max(0, Number(updated.securityDeposit)),
+        availabilityStatus: updated.availabilityStatus,
+        gallery: updated.gallery.slice(0, 10),
+        featured: Boolean(updated.featured),
+      }).catch((err) => reportFirestoreError(err, OperationType.UPDATE, `lehengas/${id}`));
+    }
+    showToast('Lehenga updated');
+  };
+
+  const deleteLehenga = (id: string) => {
+    setLehengas((prev) => prev.filter((l) => l.id !== id));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'lehengas', id)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `lehengas/${id}`)
+      );
+    }
+    showToast('Lehenga removed from vault');
+  };
+
+  const updateLehengaBookingStatus = (
+    bookingId: string,
+    status: LehengaBooking['status']
+  ) => {
+    setLehengaBookings((prev) =>
+      prev.map((b) => (b.bookingId === bookingId ? { ...b, status } : b))
+    );
+    if (isCloudAdmin) {
+      void updateDoc(doc(db, 'lehengaBookings', bookingId), {
+        status,
+        updatedAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.UPDATE, `lehengaBookings/${bookingId}`)
+      );
+    }
+    showToast(`Lehenga booking ${bookingId} marked as ${status}`);
+  };
+
+  const deleteLehengaBooking = (bookingId: string) => {
+    setLehengaBookings((prev) => prev.filter((b) => b.bookingId !== bookingId));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'lehengaBookings', bookingId)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `lehengaBookings/${bookingId}`)
+      );
+    }
+    showToast(`Lehenga booking ${bookingId} deleted`);
+  };
+
+  // Admin CRUD: Cosmetics & Orders
+  const addCosmeticProduct = (item: Omit<CosmeticProduct, 'id'>) => {
+    const created: CosmeticProduct = {
+      ...item,
+      id: `prd-${Date.now()}`,
+      bestSeller: Boolean(item.bestSeller),
+    };
+    setCosmeticProducts((prev) => [created, ...prev]);
+    if (isCloudAdmin) {
+      void setDoc(doc(db, 'cosmeticProducts', created.id), {
+        id: created.id,
+        name: created.name.slice(0, 140),
+        brand: created.brand.slice(0, 80),
+        category: created.category,
+        description: created.description.slice(0, 600),
+        price: Math.max(0, Number(created.price)),
+        mrp: Math.max(0, Number(created.mrp)),
+        rating: Math.min(5, Math.max(0, Number(created.rating))),
+        reviewCount: Math.max(0, Number(created.reviewCount)),
+        volume: created.volume.slice(0, 40),
+        shadeOrNote: created.shadeOrNote.slice(0, 80),
+        visualType: created.visualType,
+        accentHex: created.accentHex.slice(0, 16),
+        bestSeller: Boolean(created.bestSeller),
+        inStock: Boolean(created.inStock),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.CREATE, `cosmeticProducts/${created.id}`)
+      );
+    }
+    showToast(`Added product: ${created.name}`);
+  };
+
+  const updateCosmeticProduct = (id: string, updates: Partial<CosmeticProduct>) => {
+    const current = cosmeticProducts.find((p) => p.id === id);
+    if (!current) return;
+    const updated: CosmeticProduct = { ...current, ...updates };
+    setCosmeticProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
+    if (isCloudAdmin) {
+      void setDoc(doc(db, 'cosmeticProducts', id), {
+        id: updated.id,
+        name: updated.name.slice(0, 140),
+        brand: updated.brand.slice(0, 80),
+        category: updated.category,
+        description: updated.description.slice(0, 600),
+        price: Math.max(0, Number(updated.price)),
+        mrp: Math.max(0, Number(updated.mrp)),
+        rating: Math.min(5, Math.max(0, Number(updated.rating))),
+        reviewCount: Math.max(0, Number(updated.reviewCount)),
+        volume: updated.volume.slice(0, 40),
+        shadeOrNote: updated.shadeOrNote.slice(0, 80),
+        visualType: updated.visualType,
+        accentHex: updated.accentHex.slice(0, 16),
+        bestSeller: Boolean(updated.bestSeller),
+        inStock: Boolean(updated.inStock),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.UPDATE, `cosmeticProducts/${id}`)
+      );
+    }
+    showToast('Product updated');
+  };
+
+  const deleteCosmeticProduct = (id: string) => {
+    setCosmeticProducts((prev) => prev.filter((p) => p.id !== id));
+    setCart((prev) => prev.filter((c) => c.productId !== id));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'cosmeticProducts', id)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `cosmeticProducts/${id}`)
+      );
+    }
+    showToast('Product removed from boutique');
+  };
+
+  const updateOrderStatus = (orderId: string, status: CosmeticOrder['status']) => {
+    setOrders((prev) => prev.map((o) => (o.orderId === orderId ? { ...o, status } : o)));
+    if (isCloudAdmin) {
+      void updateDoc(doc(db, 'orders', orderId), {
+        status,
+        updatedAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`)
+      );
+    }
+    showToast(`Order ${orderId} updated to ${status}`);
+  };
+
+  const deleteOrder = (orderId: string) => {
+    setOrders((prev) => prev.filter((o) => o.orderId !== orderId));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'orders', orderId)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `orders/${orderId}`)
+      );
+    }
+    showToast(`Order ${orderId} removed`);
+  };
+
+  // Admin CRUD: Testimonials
+  const addTestimonial = (t: Omit<Testimonial, 'id'>) => {
+    const created: Testimonial = { ...t, id: `t-${Date.now()}` };
+    setTestimonials((prev) => [created, ...prev]);
+    if (isCloudAdmin) {
+      void setDoc(doc(db, 'testimonials', created.id), {
+        id: created.id,
+        name: created.name.slice(0, 80),
+        event: created.event.slice(0, 80),
+        city: created.city.slice(0, 60),
+        service: created.service.slice(0, 120),
+        quote: created.quote.slice(0, 600),
+        rating: Math.min(5, Math.max(1, Number(created.rating))),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.CREATE, `testimonials/${created.id}`)
+      );
+    }
+    showToast('Client testimonial published');
+  };
+
+  const deleteTestimonial = (id: string) => {
+    setTestimonials((prev) => prev.filter((t) => t.id !== id));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'testimonials', id)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `testimonials/${id}`)
+      );
+    }
+    showToast('Testimonial removed');
+  };
+
+  // Local + Cloud Customer Authentication Handlers
+  const signUp: StoreContextValue['signUp'] = async ({
+    name,
+    email,
+    phone,
+    address,
+    password,
+  }) => {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (!name.trim()) return { ok: false, error: 'Please enter your full name.' };
+    if (!cleanEmail.includes('@')) return { ok: false, error: 'Please enter a valid email address.' };
+    if (cleanPhone.length < 10)
+      return { ok: false, error: 'Please enter a valid 10-digit mobile number.' };
+    if (password.length < 6)
+      return { ok: false, error: 'Password must be at least 6 characters long.' };
+
+    const exists = users.find(
+      (u) => u.email.toLowerCase() === cleanEmail || u.phone === cleanPhone
+    );
+    if (exists) {
+      return {
+        ok: false,
+        error: 'An account with this email or mobile number already exists. Please log in.',
+      };
+    }
+
+    const passwordHash = await hashSecret(password);
+    const newUser: CustomerUser = {
+      id: `usr_${Date.now()}`,
+      name: name.trim(),
+      email: cleanEmail,
+      phone: cleanPhone,
+      address: address.trim(),
+      passwordHash,
+      createdAt: new Date().toISOString(),
+    };
+
+    setUsers((prev) => [...prev, newUser]);
+    setSessionUserId(newUser.id);
+    showToast(`Welcome to Queens Makeover, ${newUser.name.split(' ')[0]}`);
+    return { ok: true };
+  };
+
+  const login: StoreContextValue['login'] = async (identifier, password) => {
+    const trimmed = identifier.trim().toLowerCase();
+    const digitsOnly = identifier.replace(/\D/g, '');
+    const found = users.find(
+      (u) => u.email.toLowerCase() === trimmed || (digitsOnly.length >= 10 && u.phone === digitsOnly)
+    );
+    if (!found) {
+      return {
+        ok: false,
+        error: 'No account found with that email or mobile number. Try Continue with Google for cloud sync.',
+      };
+    }
+    const candidateHash = await hashSecret(password);
+    if (found.passwordHash !== candidateHash) {
+      return { ok: false, error: 'Incorrect password. Please try again or reset your password.' };
+    }
+    setSessionUserId(found.id);
+    showToast(`Signed in as ${found.name}`);
+    return { ok: true };
+  };
+
+  const logout = () => {
+    if (firebaseUser) {
+      void signOut(auth);
+    }
+    setSessionUserId(null);
+    setCloudProfile(null);
+    setIsCloudAdmin(false);
+    showToast('Signed out successfully');
+  };
+
+  const updateProfile: StoreContextValue['updateProfile'] = ({
+    name,
+    email,
+    phone,
+    address,
+  }) => {
+    if (!currentUser) return { ok: false, error: 'Please sign in first.' };
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (!name.trim() || !cleanEmail.includes('@') || cleanPhone.length < 10) {
+      return { ok: false, error: 'Please provide a valid name, email, and 10-digit mobile number.' };
+    }
+    if (firebaseUser && firebaseUser.emailVerified) {
+      void updateDoc(doc(db, 'users', firebaseUser.uid), {
+        name: name.trim().slice(0, 100),
+        email: cleanEmail.slice(0, 160),
+        phone: cleanPhone.slice(0, 20),
+        address: address.trim().slice(0, 300),
+        updatedAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.UPDATE, `users/${firebaseUser.uid}`)
+      );
+    }
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === currentUser.id
+          ? { ...u, name: name.trim(), email: cleanEmail, phone: cleanPhone, address: address.trim() }
+          : u
+      )
+    );
+    showToast('Profile details saved');
+    return { ok: true };
+  };
+
+  const requestPasswordReset: StoreContextValue['requestPasswordReset'] = (identifier) => {
+    const trimmed = identifier.trim().toLowerCase();
+    const digitsOnly = identifier.replace(/\D/g, '');
+    const found = users.find(
+      (u) => u.email.toLowerCase() === trimmed || (digitsOnly.length >= 10 && u.phone === digitsOnly)
+    );
+    if (!found) {
+      return { ok: false, error: 'No local account matches that email or mobile number.' };
+    }
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    return { ok: true, code };
+  };
+
+  const confirmPasswordReset: StoreContextValue['confirmPasswordReset'] = async (
+    identifier,
+    newPassword
+  ) => {
+    if (newPassword.length < 6) {
+      return { ok: false, error: 'New password must be at least 6 characters.' };
+    }
+    const trimmed = identifier.trim().toLowerCase();
+    const digitsOnly = identifier.replace(/\D/g, '');
+    const newHash = await hashSecret(newPassword);
+    let updated = false;
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (
+          u.email.toLowerCase() === trimmed ||
+          (digitsOnly.length >= 10 && u.phone === digitsOnly)
+        ) {
+          updated = true;
+          return { ...u, passwordHash: newHash };
+        }
+        return u;
+      })
+    );
+    if (!updated) return { ok: false, error: 'Unable to locate account.' };
+    showToast('Password updated. You may now sign in.');
+    return { ok: true };
+  };
+
+  // Makeup Booking & Real-Time Cloud Slot Blocking
+  const getBookedSlotsForDate = (date: string): string[] => {
+    const bookedByAppointments = appointments
+      .filter((a) => a.date === date && a.status !== 'Cancelled')
+      .map((a) => a.timeSlot);
+    const adminBlocked = manualBlockedSlots[date] ?? [];
+    const lockedInCloud = cloudSlotLocks
+      .filter((l) => l.date === date)
+      .map((l) => l.timeSlot);
+    return Array.from(new Set([...bookedByAppointments, ...adminBlocked, ...lockedInCloud]));
+  };
+
+  const isSlotBooked = (date: string, timeSlot: string): boolean => {
+    return getBookedSlotsForDate(date).includes(timeSlot);
+  };
+
+  const bookMakeupAppointment: StoreContextValue['bookMakeupAppointment'] = (input) => {
+    const pkg = makeupPackages.find((p) => p.id === input.packageId);
+    if (!pkg) return { ok: false, error: 'Please select a makeup package.' };
+
+    if (isSlotBooked(input.date, input.timeSlot)) {
+      return {
+        ok: false,
+        error: `The ${input.timeSlot} slot on ${input.date} is unavailable. Please pick another time slot.`,
+      };
+    }
+
+    const paidAmount =
+      input.paymentPlan === '25% Booking Advance' ? Math.round(pkg.price * 0.25) : pkg.price;
+
+    const ownerUid = firebaseUser?.uid ?? currentUser?.id ?? 'guest';
+    const bookingId = generateBookingId('MKP');
+
+    const appointment: MakeupAppointment = {
+      bookingId,
+      userId: ownerUid,
+      packageId: pkg.id,
+      packageName: pkg.name,
+      category: pkg.category,
+      date: input.date,
+      timeSlot: input.timeSlot,
+      price: pkg.price,
+      paidAmount,
+      paymentPlan: input.paymentPlan,
+      paymentMethod: input.paymentMethod,
+      status: 'Confirmed',
+      customerName: input.customerName.trim(),
+      customerPhone: input.customerPhone.trim(),
+      customerEmail: input.customerEmail.trim(),
+      venueType: input.venueType,
+      address: input.address.trim() || studioSettings.studioAddress,
+      notes: input.notes.trim(),
+      createdAt: new Date().toISOString(),
+    };
+
+    setAppointments((prev) => [appointment, ...prev]);
+
+    if (firebaseUser && firebaseUser.emailVerified) {
+      const slotKey = makeSlotKey(input.date, input.timeSlot);
+      void setDoc(doc(db, 'appointments', bookingId), {
+        bookingId,
+        userId: firebaseUser.uid,
+        packageId: pkg.id.slice(0, 128),
+        packageName: pkg.name.slice(0, 140),
+        category: pkg.category,
+        date: input.date,
+        timeSlot: input.timeSlot,
+        price: pkg.price,
+        paidAmount,
+        paymentPlan: input.paymentPlan,
+        paymentMethod: input.paymentMethod,
+        status: 'Confirmed',
+        customerName: appointment.customerName.slice(0, 100),
+        customerPhone: appointment.customerPhone.slice(0, 20),
+        customerEmail: appointment.customerEmail.slice(0, 160),
+        venueType: input.venueType,
+        address: appointment.address.slice(0, 300),
+        notes: appointment.notes.slice(0, 500),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.CREATE, `appointments/${bookingId}`)
+      );
+
+      void setDoc(doc(db, 'slotLocks', slotKey), {
+        date: input.date,
+        timeSlot: input.timeSlot,
+        source: 'booked',
+        bookingId,
+        ownerUid: firebaseUser.uid,
+        createdAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.CREATE, `slotLocks/${slotKey}`)
+      );
+    }
+
+    showToast(`Appointment confirmed · ${appointment.bookingId}`);
+    return { ok: true, appointment };
+  };
+
+  const cancelAppointment = (bookingId: string) => {
+    const target = appointments.find((a) => a.bookingId === bookingId);
+    setAppointments((prev) =>
+      prev.map((a) => (a.bookingId === bookingId ? { ...a, status: 'Cancelled' } : a))
+    );
+    if (firebaseUser && firebaseUser.emailVerified && target) {
+      void updateDoc(doc(db, 'appointments', bookingId), {
+        status: 'Cancelled',
+        updatedAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.UPDATE, `appointments/${bookingId}`)
+      );
+      const slotKey = makeSlotKey(target.date, target.timeSlot);
+      void deleteDoc(doc(db, 'slotLocks', slotKey)).catch(() => {});
+    }
+    showToast(`Booking ${bookingId} cancelled and time slot released`);
+  };
+
+  // Lehenga Availability & Booking
+  const checkLehengaAvailability: StoreContextValue['checkLehengaAvailability'] = (
+    lehengaId,
+    startDate,
+    rentalDays
+  ) => {
+    if (!startDate) return { available: true };
+    const requestedEnd = addDaysISO(startDate, Math.max(rentalDays - 1, 0));
+
+    const conflict = lehengaBookings.find((b) => {
+      if (b.lehengaId !== lehengaId || b.mode !== 'rent' || b.status === 'Returned') return false;
+      return startDate <= b.endDate && b.eventDate <= requestedEnd;
+    });
+
+    if (conflict) {
+      return {
+        available: false,
+        conflictRange: `${conflict.eventDate} to ${conflict.endDate}`,
+      };
+    }
+    return { available: true };
+  };
+
+  const bookLehenga: StoreContextValue['bookLehenga'] = (input) => {
+    const lehenga = lehengas.find((l) => l.id === input.lehengaId);
+    if (!lehenga) return { ok: false, error: 'Lehenga not found.' };
+
+    if (input.mode === 'rent') {
+      const check = checkLehengaAvailability(input.lehengaId, input.eventDate, input.rentalDays);
+      if (!check.available) {
+        return {
+          ok: false,
+          error: `Selected dates overlap an existing reservation (${check.conflictRange}). Please choose different dates.`,
+        };
+      }
+    }
+
+    const extraDays = Math.max(input.rentalDays - 3, 0);
+    const totalAmount =
+      input.mode === 'rent'
+        ? lehenga.rentalPrice + extraDays * lehenga.extraDayPrice + lehenga.securityDeposit
+        : lehenga.purchasePrice;
+
+    const bookingId = generateBookingId('LHG');
+    const endDate =
+      input.mode === 'rent'
+        ? addDaysISO(input.eventDate, Math.max(input.rentalDays - 1, 0))
+        : input.eventDate;
+    const status: LehengaBooking['status'] =
+      input.mode === 'rent' ? 'Fitting Scheduled' : 'Confirmed';
+
+    const booking: LehengaBooking = {
+      bookingId,
+      userId: firebaseUser?.uid ?? currentUser?.id ?? 'guest',
+      lehengaId: lehenga.id,
+      lehengaName: lehenga.name,
+      mode: input.mode,
+      size: input.size,
+      colorName: input.colorName,
+      colorHex: input.colorHex,
+      eventDate: input.eventDate,
+      rentalDays: input.mode === 'rent' ? input.rentalDays : 0,
+      endDate,
+      totalAmount,
+      paymentMethod: input.paymentMethod,
+      status,
+      customerName: input.customerName.trim(),
+      customerPhone: input.customerPhone.trim(),
+      customerEmail: input.customerEmail.trim(),
+      address: input.address.trim(),
+      createdAt: new Date().toISOString(),
+    };
+
+    setLehengaBookings((prev) => [booking, ...prev]);
+
+    if (firebaseUser && firebaseUser.emailVerified) {
+      void setDoc(doc(db, 'lehengaBookings', bookingId), {
+        bookingId,
+        userId: firebaseUser.uid,
+        lehengaId: lehenga.id.slice(0, 128),
+        lehengaName: lehenga.name.slice(0, 140),
+        mode: input.mode,
+        size: input.size.slice(0, 20),
+        colorName: input.colorName.slice(0, 60),
+        colorHex: input.colorHex.slice(0, 16),
+        eventDate: input.eventDate,
+        rentalDays: booking.rentalDays,
+        endDate,
+        totalAmount,
+        paymentMethod: input.paymentMethod,
+        status,
+        customerName: booking.customerName.slice(0, 100),
+        customerPhone: booking.customerPhone.slice(0, 20),
+        customerEmail: booking.customerEmail.slice(0, 160),
+        address: booking.address.slice(0, 300),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.CREATE, `lehengaBookings/${bookingId}`)
+      );
+    }
+
+    showToast(
+      `${input.mode === 'rent' ? 'Lehenga rental reserved' : 'Couture order confirmed'} · ${booking.bookingId}`
+    );
+    return { ok: true, booking };
+  };
+
+  // Sync cart/wishlist updates to user's private cloud profile when signed in
+  const syncUserCloudCart = (nextCart: CartItem[]) => {
+    if (firebaseUser && firebaseUser.emailVerified) {
+      void updateDoc(doc(db, 'users', firebaseUser.uid), {
+        cart: nextCart.slice(0, 50),
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+  };
+
+  const syncUserCloudWishlist = (nextWishlist: string[]) => {
+    if (firebaseUser && firebaseUser.emailVerified) {
+      void updateDoc(doc(db, 'users', firebaseUser.uid), {
+        wishlist: nextWishlist.slice(0, 100),
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+  };
+
+  // Cosmetics Cart & Orders
+  const addToCart = (productId: string, qty = 1) => {
+    const product = cosmeticProducts.find((p) => p.id === productId);
+    if (!product || !product.inStock) return;
+    setCart((prev) => {
+      const existing = prev.find((i) => i.productId === productId);
+      const next = existing
+        ? prev.map((i) =>
+            i.productId === productId ? { ...i, quantity: i.quantity + qty } : i
+          )
+        : [...prev, { productId, quantity: qty }];
+      syncUserCloudCart(next);
+      return next;
+    });
+    showToast(`Added ${product.name} to bag`);
+  };
+
+  const updateCartQuantity = (productId: string, quantity: number) => {
+    setCart((prev) => {
+      const next =
+        quantity <= 0
+          ? prev.filter((i) => i.productId !== productId)
+          : prev.map((i) => (i.productId === productId ? { ...i, quantity } : i));
+      syncUserCloudCart(next);
+      return next;
+    });
+  };
+
+  const removeFromCart = (productId: string) => {
+    setCart((prev) => {
+      const next = prev.filter((i) => i.productId !== productId);
+      syncUserCloudCart(next);
+      return next;
+    });
+  };
+
+  const clearCart = () => {
+    setCart([]);
+    syncUserCloudCart([]);
+  };
+
+  const cartCount = useMemo(
+    () => cart.reduce((sum, item) => sum + item.quantity, 0),
+    [cart]
+  );
+
+  const cartSubtotal = useMemo(
+    () =>
+      cart.reduce((sum, item) => {
+        const product = cosmeticProducts.find((p) => p.id === item.productId);
+        return sum + (product ? product.price * item.quantity : 0);
+      }, 0),
+    [cart, cosmeticProducts]
+  );
+
+  const placeCosmeticOrder: StoreContextValue['placeCosmeticOrder'] = (input) => {
+    if (cart.length === 0) return { ok: false, error: 'Your shopping bag is empty.' };
+
+    const items = cart
+      .map((c) => {
+        const p = cosmeticProducts.find((prod) => prod.id === c.productId);
+        if (!p) return null;
+        return {
+          productId: p.id,
+          name: p.name,
+          brand: p.brand,
+          price: p.price,
+          quantity: c.quantity,
+          visualType: p.visualType,
+          accentHex: p.accentHex,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    if (items.length === 0) return { ok: false, error: 'No available items in your bag.' };
+
+    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const activeCode = studioSettings.promoCode.trim().toUpperCase();
+    const normalizedPromo = input.promoCode?.trim().toUpperCase() || null;
+    const discount =
+      normalizedPromo && activeCode && normalizedPromo === activeCode
+        ? Math.round(subtotal * (studioSettings.promoDiscountPercent / 100))
+        : 0;
+    const shipping =
+      subtotal - discount >= studioSettings.freeShippingThreshold ? 0 : 120;
+    const total = subtotal - discount + shipping;
+    const orderId = generateBookingId('ORD');
+
+    const order: CosmeticOrder = {
+      orderId,
+      userId: firebaseUser?.uid ?? currentUser?.id ?? 'guest',
+      items,
+      subtotal,
+      discount,
+      promoCode: discount > 0 ? activeCode : null,
+      shipping,
+      total,
+      paymentMethod: input.paymentMethod,
+      status: 'Confirmed',
+      customerName: input.customerName.trim(),
+      customerPhone: input.customerPhone.trim(),
+      customerEmail: input.customerEmail.trim(),
+      address: input.address.trim(),
+      createdAt: new Date().toISOString(),
+    };
+
+    setOrders((prev) => [order, ...prev]);
+    setCart([]);
+    syncUserCloudCart([]);
+
+    if (firebaseUser && firebaseUser.emailVerified) {
+      void setDoc(doc(db, 'orders', orderId), {
+        orderId,
+        userId: firebaseUser.uid,
+        items: items.slice(0, 50),
+        subtotal,
+        discount,
+        promoCode: order.promoCode,
+        shipping,
+        total,
+        paymentMethod: input.paymentMethod,
+        status: 'Confirmed',
+        customerName: order.customerName.slice(0, 100),
+        customerPhone: order.customerPhone.slice(0, 20),
+        customerEmail: order.customerEmail.slice(0, 160),
+        address: order.address.slice(0, 300),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.CREATE, `orders/${orderId}`)
+      );
+    }
+
+    showToast(`Order placed · ${order.orderId}`);
+    return { ok: true, order };
+  };
+
+  // Wishlist
+  const toggleWishlist = (itemId: string, label?: string) => {
+    setWishlist((prev) => {
+      const exists = prev.includes(itemId);
+      const next = exists ? prev.filter((id) => id !== itemId) : [itemId, ...prev];
+      syncUserCloudWishlist(next);
+      showToast(
+        exists
+          ? label
+            ? `Removed ${label} from wishlist`
+            : 'Removed from wishlist'
+          : label
+            ? `Saved ${label} to wishlist`
+            : 'Saved to wishlist'
+      );
+      return next;
+    });
+  };
+
+  const isWishlisted = (itemId: string) => wishlist.includes(itemId);
+
+  const userAppointments = useMemo(() => {
+    return appointments.filter((a) => {
+      if (a.userId?.startsWith('seed-studio')) return false;
+      if (firebaseUser) return a.userId === firebaseUser.uid;
+      if (currentUser) return a.userId === currentUser.id || a.userId === 'guest';
+      return a.userId === 'guest';
+    });
+  }, [appointments, firebaseUser, currentUser]);
+
+  const userLehengaBookings = useMemo(() => {
+    return lehengaBookings.filter((b) => {
+      if (b.userId?.startsWith('seed-studio')) return false;
+      if (firebaseUser) return b.userId === firebaseUser.uid;
+      if (currentUser) return b.userId === currentUser.id || b.userId === 'guest';
+      return b.userId === 'guest';
+    });
+  }, [lehengaBookings, firebaseUser, currentUser]);
+
+  const userOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (firebaseUser) return o.userId === firebaseUser.uid;
+      if (currentUser) return o.userId === currentUser.id || o.userId === 'guest';
+      return o.userId === 'guest';
+    });
+  }, [orders, firebaseUser, currentUser]);
+
+  if (fatalError) {
+    throw fatalError;
+  }
+
+  return (
+    <StoreContext.Provider
+      value={{
+        activeTab,
+        setActiveTab,
+        selectedMakeupPackageId,
+        setSelectedMakeupPackageId,
+        navigateToMakeupBooking,
+        cartOpen,
+        setCartOpen,
+        toast,
+        showToast,
+        firebaseUser,
+        authReady,
+        isCloudAdmin,
+        cloudConnected,
+        signInWithGoogle,
+        seedCloudCatalog,
+        makeupPackages,
+        lehengas,
+        cosmeticProducts,
+        testimonials,
+        studioSettings,
+        manualBlockedSlots,
+        isAdminUnlocked,
+        unlockAdmin,
+        lockAdmin,
+        updateAdminPin,
+        updateStudioSettings,
+        toggleManualBlockedSlot,
+        resetDemoData,
+        addMakeupPackage,
+        updateMakeupPackage,
+        deleteMakeupPackage,
+        updateAppointmentStatus,
+        deleteAppointment,
+        addLehenga,
+        updateLehenga,
+        deleteLehenga,
+        updateLehengaBookingStatus,
+        deleteLehengaBooking,
+        addCosmeticProduct,
+        updateCosmeticProduct,
+        deleteCosmeticProduct,
+        updateOrderStatus,
+        deleteOrder,
+        users,
+        addTestimonial,
+        deleteTestimonial,
+        currentUser,
+        signUp,
+        login,
+        logout,
+        updateProfile,
+        requestPasswordReset,
+        confirmPasswordReset,
+        appointments,
+        userAppointments,
+        getBookedSlotsForDate,
+        isSlotBooked,
+        bookMakeupAppointment,
+        cancelAppointment,
+        lehengaBookings,
+        userLehengaBookings,
+        checkLehengaAvailability,
+        bookLehenga,
+        cart,
+        cartCount,
+        cartSubtotal,
+        addToCart,
+        updateCartQuantity,
+        removeFromCart,
+        clearCart,
+        orders,
+        userOrders,
+        placeCosmeticOrder,
+        wishlist,
+        toggleWishlist,
+        isWishlisted,
+      }}
+    >
+      {children}
+    </StoreContext.Provider>
+  );
+}
+
+export function useStore() {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error('useStore must be used inside StoreProvider');
+  return ctx;
+}

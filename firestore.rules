@@ -1,0 +1,436 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'shopykarttt@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidStudioSettings(data) {
+      return data.keys().hasAll([
+          'brandName', 'tagline', 'promoEnabled', 'promoLabel', 'promoMessage',
+          'promoCode', 'promoDiscountPercent', 'freeShippingThreshold',
+          'whatsappPhone', 'studioAddress', 'studioHours', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'brandName', 'tagline', 'promoEnabled', 'promoLabel', 'promoMessage',
+          'promoCode', 'promoDiscountPercent', 'freeShippingThreshold',
+          'whatsappPhone', 'studioAddress', 'studioHours', 'updatedAt'
+        ]) &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
+        data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 140 &&
+        data.promoEnabled is bool &&
+        data.promoLabel is string && data.promoLabel.size() <= 80 &&
+        data.promoMessage is string && data.promoMessage.size() <= 200 &&
+        data.promoCode is string && data.promoCode.size() <= 32 &&
+        data.promoDiscountPercent is number && data.promoDiscountPercent >= 0 && data.promoDiscountPercent <= 90 &&
+        data.freeShippingThreshold is number && data.freeShippingThreshold >= 0 && data.freeShippingThreshold <= 100000 &&
+        data.whatsappPhone is string && data.whatsappPhone.size() <= 20 &&
+        data.studioAddress is string && data.studioAddress.size() <= 240 &&
+        data.studioHours is string && data.studioHours.size() <= 80 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMakeupPackage(data, packageId) {
+      return data.keys().hasAll([
+          'id', 'name', 'category', 'description', 'price', 'duration',
+          'includedServices', 'visualPalette', 'venueSupport'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'category', 'description', 'price', 'duration',
+          'includedServices', 'visualPalette', 'featured', 'venueSupport'
+        ]) &&
+        data.id is string && data.id == packageId && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category in [
+          'Bridal Makeup', 'HD Bridal Makeup', 'Airbrush Makeup', 'Engagement Makeup',
+          'Party Makeup', 'Reception Makeup', 'Haldi Makeup', 'Mehndi Makeup'
+        ] &&
+        data.description is string && data.description.size() <= 600 &&
+        data.price is number && data.price >= 0 && data.price <= 500000 &&
+        data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 40 &&
+        data.includedServices is list && data.includedServices.size() <= 20 &&
+        (data.includedServices.size() == 0 || data.includedServices[0] is string) &&
+        data.visualPalette in ['crimson', 'rose', 'champagne', 'blush', 'onyx', 'gold', 'marigold', 'emerald'] &&
+        (!('featured' in data) || data.featured is bool) &&
+        data.venueSupport is string && data.venueSupport.size() <= 80;
+    }
+
+    function isValidLehenga(data, lehengaId) {
+      return data.keys().hasAll([
+          'id', 'name', 'category', 'description', 'fabric', 'embroidery',
+          'sizes', 'colors', 'rentalPrice', 'extraDayPrice', 'purchasePrice',
+          'securityDeposit', 'availabilityStatus', 'gallery'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'category', 'description', 'fabric', 'embroidery',
+          'sizes', 'colors', 'rentalPrice', 'extraDayPrice', 'purchasePrice',
+          'securityDeposit', 'availabilityStatus', 'gallery', 'featured'
+        ]) &&
+        data.id is string && data.id == lehengaId && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category in ['Bridal', 'Engagement', 'Reception', 'Haldi & Mehndi'] &&
+        data.description is string && data.description.size() <= 600 &&
+        data.fabric is string && data.fabric.size() <= 100 &&
+        data.embroidery is string && data.embroidery.size() <= 120 &&
+        data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 12 && data.sizes[0] is string &&
+        data.colors is list && data.colors.size() >= 1 && data.colors.size() <= 12 && data.colors[0] is map &&
+        data.rentalPrice is number && data.rentalPrice >= 0 && data.rentalPrice <= 500000 &&
+        data.extraDayPrice is number && data.extraDayPrice >= 0 && data.extraDayPrice <= 100000 &&
+        data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 2000000 &&
+        data.securityDeposit is number && data.securityDeposit >= 0 && data.securityDeposit <= 200000 &&
+        data.availabilityStatus in ['Available', 'Limited Dates', 'Made to Order'] &&
+        data.gallery is list && data.gallery.size() >= 1 && data.gallery.size() <= 10 && data.gallery[0] is map &&
+        (!('featured' in data) || data.featured is bool);
+    }
+
+    function isValidCosmeticProduct(data, productId) {
+      return data.keys().hasAll([
+          'id', 'name', 'brand', 'category', 'description', 'price', 'mrp',
+          'rating', 'reviewCount', 'volume', 'shadeOrNote', 'visualType',
+          'accentHex', 'inStock'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'brand', 'category', 'description', 'price', 'mrp',
+          'rating', 'reviewCount', 'volume', 'shadeOrNote', 'visualType',
+          'accentHex', 'bestSeller', 'inStock'
+        ]) &&
+        data.id is string && data.id == productId && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80 &&
+        data.category in [
+          'Makeup', 'Lipsticks', 'Foundation', 'Kajal & Eyeliner',
+          'Skincare', 'Face Wash', 'Moisturizers', 'Beauty Accessories'
+        ] &&
+        data.description is string && data.description.size() <= 600 &&
+        data.price is number && data.price >= 0 && data.price <= 100000 &&
+        data.mrp is number && data.mrp >= 0 && data.mrp <= 100000 &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.reviewCount is number && data.reviewCount >= 0 && data.reviewCount <= 1000000 &&
+        data.volume is string && data.volume.size() <= 40 &&
+        data.shadeOrNote is string && data.shadeOrNote.size() <= 80 &&
+        data.visualType in ['lipstick', 'foundation', 'kajal', 'serum', 'facewash', 'moisturizer', 'palette', 'brushes'] &&
+        data.accentHex is string && data.accentHex.size() >= 4 && data.accentHex.size() <= 16 &&
+        (!('bestSeller' in data) || data.bestSeller is bool) &&
+        data.inStock is bool;
+    }
+
+    function isValidTestimonial(data, testimonialId) {
+      return data.keys().hasAll(['id', 'name', 'event', 'city', 'service', 'quote', 'rating']) &&
+        data.keys().hasOnly(['id', 'name', 'event', 'city', 'service', 'quote', 'rating']) &&
+        data.id is string && data.id == testimonialId && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.event is string && data.event.size() <= 80 &&
+        data.city is string && data.city.size() <= 60 &&
+        data['service'] is string && data['service'].size() <= 120 &&
+        data.quote is string && data.quote.size() >= 1 && data.quote.size() <= 600 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5;
+    }
+
+    function isValidSlotLock(data) {
+      return data.keys().hasAll(['date', 'timeSlot', 'source', 'ownerUid', 'createdAt']) &&
+        data.keys().hasOnly(['date', 'timeSlot', 'source', 'bookingId', 'ownerUid', 'createdAt']) &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.timeSlot is string && data.timeSlot.size() >= 4 && data.timeSlot.size() <= 20 &&
+        data.source in ['booked', 'admin_blocked'] &&
+        (!('bookingId' in data) || (data.bookingId is string && data.bookingId.size() <= 64)) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['id', 'name', 'email', 'phone', 'address', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'email', 'phone', 'address', 'wishlist', 'cart', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == userId && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        data.address is string && data.address.size() <= 300 &&
+        (!('wishlist' in data) || (data.wishlist is list && data.wishlist.size() <= 100 && (data.wishlist.size() == 0 || data.wishlist[0] is string))) &&
+        (!('cart' in data) || (data.cart is list && data.cart.size() <= 50 && (data.cart.size() == 0 || data.cart[0] is map))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data, bookingId) {
+      return data.keys().hasAll([
+          'bookingId', 'userId', 'packageId', 'packageName', 'category', 'date',
+          'timeSlot', 'price', 'paidAmount', 'paymentPlan', 'paymentMethod',
+          'status', 'customerName', 'customerPhone', 'customerEmail',
+          'venueType', 'address', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingId', 'userId', 'packageId', 'packageName', 'category', 'date',
+          'timeSlot', 'price', 'paidAmount', 'paymentPlan', 'paymentMethod',
+          'status', 'customerName', 'customerPhone', 'customerEmail',
+          'venueType', 'address', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.bookingId is string && data.bookingId == bookingId && isValidId(data.bookingId) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.packageId is string && data.packageId.size() <= 128 &&
+        data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 140 &&
+        data.category is string && data.category.size() <= 60 &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.timeSlot is string && data.timeSlot.size() >= 4 && data.timeSlot.size() <= 20 &&
+        data.price is number && data.price >= 0 && data.price <= 500000 &&
+        data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 500000 &&
+        data.paymentPlan in ['Full Payment', '25% Booking Advance'] &&
+        data.paymentMethod is string && data.paymentMethod.size() <= 60 &&
+        data.status in ['Confirmed', 'Artist Assigned', 'Completed', 'Cancelled'] &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() <= 20 &&
+        data.customerEmail is string && data.customerEmail.size() <= 160 &&
+        data.venueType in ['Queens Studio', 'Client Venue'] &&
+        data.address is string && data.address.size() <= 300 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLehengaBooking(data, bookingId) {
+      return data.keys().hasAll([
+          'bookingId', 'userId', 'lehengaId', 'lehengaName', 'mode', 'size',
+          'colorName', 'colorHex', 'eventDate', 'rentalDays', 'endDate',
+          'totalAmount', 'paymentMethod', 'status', 'customerName',
+          'customerPhone', 'customerEmail', 'address', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingId', 'userId', 'lehengaId', 'lehengaName', 'mode', 'size',
+          'colorName', 'colorHex', 'eventDate', 'rentalDays', 'endDate',
+          'totalAmount', 'paymentMethod', 'status', 'customerName',
+          'customerPhone', 'customerEmail', 'address', 'createdAt', 'updatedAt'
+        ]) &&
+        data.bookingId is string && data.bookingId == bookingId && isValidId(data.bookingId) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.lehengaId is string && data.lehengaId.size() <= 128 &&
+        data.lehengaName is string && data.lehengaName.size() >= 1 && data.lehengaName.size() <= 140 &&
+        data.mode in ['rent', 'buy'] &&
+        data.size is string && data.size.size() <= 20 &&
+        data.colorName is string && data.colorName.size() <= 60 &&
+        data.colorHex is string && data.colorHex.size() <= 16 &&
+        data.eventDate is string && data.eventDate.size() == 10 && data.eventDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.rentalDays is number && data.rentalDays >= 0 && data.rentalDays <= 30 &&
+        data.endDate is string && data.endDate.size() == 10 && data.endDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 2000000 &&
+        data.paymentMethod is string && data.paymentMethod.size() <= 60 &&
+        data.status in ['Confirmed', 'Fitting Scheduled', 'Dispatched', 'Returned'] &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() <= 20 &&
+        data.customerEmail is string && data.customerEmail.size() <= 160 &&
+        data.address is string && data.address.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCosmeticOrder(data, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'userId', 'items', 'subtotal', 'discount', 'promoCode',
+          'shipping', 'total', 'paymentMethod', 'status', 'customerName',
+          'customerPhone', 'customerEmail', 'address', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId', 'userId', 'items', 'subtotal', 'discount', 'promoCode',
+          'shipping', 'total', 'paymentMethod', 'status', 'customerName',
+          'customerPhone', 'customerEmail', 'address', 'createdAt', 'updatedAt'
+        ]) &&
+        data.orderId is string && data.orderId == orderId && isValidId(data.orderId) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
+        data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000 &&
+        data.discount is number && data.discount >= 0 && data.discount <= 500000 &&
+        (data.promoCode == null || (data.promoCode is string && data.promoCode.size() <= 32)) &&
+        data.shipping is number && data.shipping >= 0 && data.shipping <= 10000 &&
+        data.total is number && data.total >= 0 && data.total <= 500000 &&
+        data.paymentMethod is string && data.paymentMethod.size() <= 60 &&
+        data.status in ['Confirmed', 'Packed', 'Shipped', 'Delivered'] &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() <= 20 &&
+        data.customerEmail is string && data.customerEmail.size() <= 160 &&
+        data.address is string && data.address.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        data.uid is string && data.uid == adminUid && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    // 4. Public Catalog & Storefront Configuration Collections
+    match /studioSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidStudioSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    match /makeupPackages/{packageId} {
+      allow get: if isValidId(packageId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(packageId) && isValidMakeupPackage(incoming(), packageId);
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    match /lehengas/{lehengaId} {
+      allow get: if isValidId(lehengaId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(lehengaId) && isValidLehenga(incoming(), lehengaId);
+      allow delete: if isAdmin() && isValidId(lehengaId);
+    }
+
+    match /cosmeticProducts/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(productId) && isValidCosmeticProduct(incoming(), productId);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /testimonials/{testimonialId} {
+      allow get: if isValidId(testimonialId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(testimonialId) && isValidTestimonial(incoming(), testimonialId);
+      allow delete: if isAdmin() && isValidId(testimonialId);
+    }
+
+    // 5. Non-PII Makeup Slot Locks (Public Availability + Safe Customer Booking Lock)
+    match /slotLocks/{slotKey} {
+      allow get: if isValidId(slotKey);
+      allow list: if true;
+      allow create: if isVerified() && isValidId(slotKey) && isValidSlotLock(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (incoming().source == 'booked' && incoming().ownerUid == request.auth.uid)
+        );
+      allow update: if isAdmin() && isValidId(slotKey) && isValidSlotLock(incoming());
+      allow delete: if isValidId(slotKey) && (
+        isAdmin() ||
+        (isVerified() && existing().source == 'booked' && existing().ownerUid == request.auth.uid)
+      );
+    }
+
+    // 6. PII-Isolated User Profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming(), userId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'address', 'wishlist', 'cart', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 7. PII-Isolated Makeup Appointments
+    match /appointments/{bookingId} {
+      allow get: if isValidId(bookingId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(bookingId) && isValidAppointment(incoming(), bookingId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (incoming().userId == request.auth.uid && incoming().status == 'Confirmed')
+        );
+      allow update: if isVerified() && isValidId(bookingId) && isValidAppointment(incoming(), bookingId) &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status != 'Completed' &&
+            existing().status != 'Cancelled' &&
+            incoming().status == 'Cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // 8. PII-Isolated Lehenga Bookings
+    match /lehengaBookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(bookingId) && isValidLehengaBooking(incoming(), bookingId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (incoming().userId == request.auth.uid && incoming().status in ['Confirmed', 'Fitting Scheduled'])
+        );
+      allow update: if isVerified() && isValidId(bookingId) && isValidLehengaBooking(incoming(), bookingId) &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin()
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // 9. PII-Isolated Cosmetics Orders
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(orderId) && isValidCosmeticOrder(incoming(), orderId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (incoming().userId == request.auth.uid && incoming().status == 'Confirmed')
+        );
+      allow update: if isVerified() && isValidId(orderId) && isValidCosmeticOrder(incoming(), orderId) &&
+        incoming().orderId == existing().orderId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin()
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // 10. Studio Admins Collection
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(adminUid) && isValidAdminGrant(incoming(), adminUid) && incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+  }
+}

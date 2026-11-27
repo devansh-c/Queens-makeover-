@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --color-royal-pink: #BE185D;
+  --color-royal-pink-dark: #9D174D;
+  --color-royal-blush: #FDF2F8;
+  --color-royal-gold: #B88A32;
+  --color-royal-gold-light: #E8D5AE;
+  --color-royal-onyx: #121215;
+  --color-royal-alabaster: #FAF8F6;
+  --color-royal-stone: #EFEAE6;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color: #141416;
+    background-color: #FAF8F6;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbar for horizontal filter bars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Luxury Royal Gold Sheen Sweep on Hover (compositor-only transform + opacity) */
+.royal-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.royal-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-115%) skewX(-20deg);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(232, 213, 174, 0.28) 48%,
+    rgba(255, 255, 255, 0.36) 52%,
+    transparent 100%
+  );
+  pointer-events: none;
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.royal-sheen:hover::after {
+  transform: translateX(115%) skewX(-20deg);
+}
+
+/* Ambient keyframes for GPU-composited royal sparkle & floating motifs */
+@keyframes royalFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes slowSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gentlePulseGlow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.06);
+  }
+}
+
+.animate-royal-float {
+  animation: royalFloat 5.5s ease-in-out infinite;
+}
+
+.animate-slow-spin {
+  animation: slowSpin 48s linear infinite;
+}
+
+.animate-gentle-glow {
+  animation: gentlePulseGlow 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .royal-sheen::after {
+    display: none;
+  }
+}

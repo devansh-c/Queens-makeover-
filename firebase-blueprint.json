@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "StudioSettings": {
+      "title": "StudioSettings",
+      "description": "Global storefront branding, promo code, WhatsApp contact, and studio hours.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "promoEnabled": { "type": "boolean" },
+        "promoLabel": { "type": "string", "maxLength": 80 },
+        "promoMessage": { "type": "string", "maxLength": 200 },
+        "promoCode": { "type": "string", "maxLength": 32 },
+        "promoDiscountPercent": { "type": "number" },
+        "freeShippingThreshold": { "type": "number" },
+        "whatsappPhone": { "type": "string", "maxLength": 20 },
+        "studioAddress": { "type": "string", "maxLength": 240 },
+        "studioHours": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "tagline", "promoEnabled", "promoCode", "promoDiscountPercent", "freeShippingThreshold", "whatsappPhone", "studioAddress", "studioHours"]
+    },
+    "MakeupPackage": {
+      "title": "MakeupPackage",
+      "description": "Makeup service package bookable by customers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Bridal Makeup", "HD Bridal Makeup", "Airbrush Makeup", "Engagement Makeup", "Party Makeup", "Reception Makeup", "Haldi Makeup", "Mehndi Makeup"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "price": { "type": "number" },
+        "duration": { "type": "string", "maxLength": 40 },
+        "includedServices": { "type": "array" },
+        "visualPalette": { "type": "string", "enum": ["crimson", "rose", "champagne", "blush", "onyx", "gold", "marigold", "emerald"] },
+        "featured": { "type": "boolean" },
+        "venueSupport": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["id", "name", "category", "description", "price", "duration", "includedServices", "visualPalette", "venueSupport"]
+    },
+    "LehengaItem": {
+      "title": "LehengaItem",
+      "description": "Bridal lehenga catalog item available for rent or purchase.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Bridal", "Engagement", "Reception", "Haldi & Mehndi"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "fabric": { "type": "string", "maxLength": 100 },
+        "embroidery": { "type": "string", "maxLength": 120 },
+        "sizes": { "type": "array" },
+        "colors": { "type": "array" },
+        "rentalPrice": { "type": "number" },
+        "extraDayPrice": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "securityDeposit": { "type": "number" },
+        "availabilityStatus": { "type": "string", "enum": ["Available", "Limited Dates", "Made to Order"] },
+        "gallery": { "type": "array" },
+        "featured": { "type": "boolean" }
+      },
+      "required": ["id", "name", "category", "description", "fabric", "embroidery", "sizes", "colors", "rentalPrice", "extraDayPrice", "purchasePrice", "securityDeposit", "availabilityStatus", "gallery"]
+    },
+    "CosmeticProduct": {
+      "title": "CosmeticProduct",
+      "description": "Cosmetics or skincare product sold in the online boutique.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["Makeup", "Lipsticks", "Foundation", "Kajal & Eyeliner", "Skincare", "Face Wash", "Moisturizers", "Beauty Accessories"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "price": { "type": "number" },
+        "mrp": { "type": "number" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "volume": { "type": "string", "maxLength": 40 },
+        "shadeOrNote": { "type": "string", "maxLength": 80 },
+        "visualType": { "type": "string", "enum": ["lipstick", "foundation", "kajal", "serum", "facewash", "moisturizer", "palette", "brushes"] },
+        "accentHex": { "type": "string", "maxLength": 16 },
+        "bestSeller": { "type": "boolean" },
+        "inStock": { "type": "boolean" }
+      },
+      "required": ["id", "name", "brand", "category", "description", "price", "mrp", "rating", "reviewCount", "volume", "shadeOrNote", "visualType", "accentHex", "inStock"]
+    },
+    "Testimonial": {
+      "title": "Testimonial",
+      "description": "Verified bride or client review displayed on the homepage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "event": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 60 },
+        "service": { "type": "string", "maxLength": 120 },
+        "quote": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "rating": { "type": "number" }
+      },
+      "required": ["id", "name", "event", "city", "service", "quote", "rating"]
+    },
+    "SlotLock": {
+      "title": "SlotLock",
+      "description": "Non-PII makeup appointment time slot occupancy record preventing double bookings.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "timeSlot": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "source": { "type": "string", "enum": ["booked", "admin_blocked"] },
+        "bookingId": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "timeSlot", "source", "ownerUid", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private customer profile containing PII, wishlist IDs, and cart items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 300 },
+        "wishlist": { "type": "array" },
+        "cart": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "phone", "address", "createdAt", "updatedAt"]
+    },
+    "MakeupAppointment": {
+      "title": "MakeupAppointment",
+      "description": "Private customer makeup booking record.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "userId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "packageId": { "type": "string", "maxLength": 128 },
+        "packageName": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "timeSlot": { "type": "string", "maxLength": 20 },
+        "price": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "paymentPlan": { "type": "string", "enum": ["Full Payment", "25% Booking Advance"] },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Confirmed", "Artist Assigned", "Completed", "Cancelled"] },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 20 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "venueType": { "type": "string", "enum": ["Queens Studio", "Client Venue"] },
+        "address": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "userId", "packageId", "packageName", "category", "date", "timeSlot", "price", "paidAmount", "paymentPlan", "paymentMethod", "status", "customerName", "customerPhone", "customerEmail", "venueType", "address", "notes", "createdAt", "updatedAt"]
+    },
+    "LehengaBooking": {
+      "title": "LehengaBooking",
+      "description": "Private customer bridal lehenga rental or purchase reservation.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "userId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "lehengaId": { "type": "string", "maxLength": 128 },
+        "lehengaName": { "type": "string", "maxLength": 140 },
+        "mode": { "type": "string", "enum": ["rent", "buy"] },
+        "size": { "type": "string", "maxLength": 20 },
+        "colorName": { "type": "string", "maxLength": 60 },
+        "colorHex": { "type": "string", "maxLength": 16 },
+        "eventDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "rentalDays": { "type": "number" },
+        "endDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Confirmed", "Fitting Scheduled", "Dispatched", "Returned"] },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 20 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "userId", "lehengaId", "lehengaName", "mode", "size", "colorName", "colorHex", "eventDate", "rentalDays", "endDate", "totalAmount", "paymentMethod", "status", "customerName", "customerPhone", "customerEmail", "address", "createdAt", "updatedAt"]
+    },
+    "CosmeticOrder": {
+      "title": "CosmeticOrder",
+      "description": "Private customer cosmetics and skincare e-commerce order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "userId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "promoCode": { "type": "string", "maxLength": 32 },
+        "shipping": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Confirmed", "Packed", "Shipped", "Delivered"] },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 20 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "userId", "items", "subtotal", "discount", "shipping", "total", "paymentMethod", "status", "customerName", "customerPhone", "customerEmail", "address", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit Firestore admin authorization record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/studioSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StudioSettings" },
+      "description": "Public storefront settings document (main), writable only by verified admins."
+    },
+    "/makeupPackages/{packageId}": {
+      "schema": { "$ref": "#/entities/MakeupPackage" },
+      "description": "Public catalog of makeup packages, managed by admins."
+    },
+    "/lehengas/{lehengaId}": {
+      "schema": { "$ref": "#/entities/LehengaItem" },
+      "description": "Public catalog of bridal lehengas for rental or purchase, managed by admins."
+    },
+    "/cosmeticProducts/{productId}": {
+      "schema": { "$ref": "#/entities/CosmeticProduct" },
+      "description": "Public catalog of cosmetics and skincare products, managed by admins."
+    },
+    "/testimonials/{testimonialId}": {
+      "schema": { "$ref": "#/entities/Testimonial" },
+      "description": "Public customer reviews, managed by admins."
+    },
+    "/slotLocks/{slotKey}": {
+      "schema": { "$ref": "#/entities/SlotLock" },
+      "description": "Non-PII makeup slot occupancy flags to prevent double bookings across all customers."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private customer profile, wishlist, and cart isolated to the owning user and admins."
+    },
+    "/appointments/{bookingId}": {
+      "schema": { "$ref": "#/entities/MakeupAppointment" },
+      "description": "Private makeup appointment bookings isolated to owning customer and admins."
+    },
+    "/lehengaBookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/LehengaBooking" },
+      "description": "Private bridal lehenga rental and purchase bookings isolated to owning customer and admins."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CosmeticOrder" },
+      "description": "Private cosmetics e-commerce orders isolated to owning customer and admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Studio administrator role grants."
+    }
+  }
+}

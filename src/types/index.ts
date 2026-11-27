@@ -1,0 +1,211 @@
+export type AppTab = 'home' | 'makeup' | 'lehengas' | 'cosmetics' | 'account' | 'admin';
+
+export type MakeupCategory =
+  | 'Bridal Makeup'
+  | 'HD Bridal Makeup'
+  | 'Airbrush Makeup'
+  | 'Engagement Makeup'
+  | 'Party Makeup'
+  | 'Reception Makeup'
+  | 'Haldi Makeup'
+  | 'Mehndi Makeup';
+
+export interface MakeupPackage {
+  id: string;
+  name: string;
+  category: MakeupCategory;
+  description: string;
+  price: number;
+  duration: string;
+  includedServices: string[];
+  visualPalette: 'crimson' | 'rose' | 'champagne' | 'blush' | 'onyx' | 'gold' | 'marigold' | 'emerald';
+  featured?: boolean;
+  venueSupport: string;
+}
+
+export type PaymentMethod =
+  | 'UPI (GPay / PhonePe / Paytm)'
+  | 'Credit / Debit Card'
+  | 'Net Banking'
+  | 'Cash on Delivery / Studio Pay';
+
+export interface MakeupAppointment {
+  bookingId: string;
+  userId: string | null;
+  packageId: string;
+  packageName: string;
+  category: MakeupCategory;
+  date: string; // YYYY-MM-DD
+  timeSlot: string;
+  price: number;
+  paidAmount: number;
+  paymentPlan: 'Full Payment' | '25% Booking Advance';
+  paymentMethod: PaymentMethod;
+  status: 'Confirmed' | 'Artist Assigned' | 'Completed' | 'Cancelled';
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  venueType: 'Queens Studio' | 'Client Venue';
+  address: string;
+  notes: string;
+  createdAt: string;
+}
+
+export type LehengaCategory = 'Bridal' | 'Engagement' | 'Reception' | 'Haldi & Mehndi';
+
+export interface LehengaColorOption {
+  name: string;
+  hex: string;
+  accentHex: string;
+}
+
+export interface LehengaGallerySlide {
+  id: string;
+  label: string;
+  view: 'full' | 'embroidery' | 'dupatta';
+}
+
+export interface LehengaItem {
+  id: string;
+  name: string;
+  category: LehengaCategory;
+  description: string;
+  fabric: string;
+  embroidery: string;
+  sizes: string[];
+  colors: LehengaColorOption[];
+  rentalPrice: number; // Base 3-day rental
+  extraDayPrice: number;
+  purchasePrice: number;
+  securityDeposit: number;
+  availabilityStatus: 'Available' | 'Limited Dates' | 'Made to Order';
+  gallery: LehengaGallerySlide[];
+  featured?: boolean;
+}
+
+export interface LehengaBooking {
+  bookingId: string;
+  userId: string | null;
+  lehengaId: string;
+  lehengaName: string;
+  mode: 'rent' | 'buy';
+  size: string;
+  colorName: string;
+  colorHex: string;
+  eventDate: string; // YYYY-MM-DD
+  rentalDays: number;
+  endDate: string; // YYYY-MM-DD
+  totalAmount: number;
+  paymentMethod: PaymentMethod;
+  status: 'Confirmed' | 'Fitting Scheduled' | 'Dispatched' | 'Returned';
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  address: string;
+  createdAt: string;
+}
+
+export type CosmeticCategory =
+  | 'Makeup'
+  | 'Lipsticks'
+  | 'Foundation'
+  | 'Kajal & Eyeliner'
+  | 'Skincare'
+  | 'Face Wash'
+  | 'Moisturizers'
+  | 'Beauty Accessories';
+
+export type ProductVisualType =
+  | 'lipstick'
+  | 'foundation'
+  | 'kajal'
+  | 'serum'
+  | 'facewash'
+  | 'moisturizer'
+  | 'palette'
+  | 'brushes';
+
+export interface CosmeticProduct {
+  id: string;
+  name: string;
+  brand: string;
+  category: CosmeticCategory;
+  description: string;
+  price: number;
+  mrp: number;
+  rating: number;
+  reviewCount: number;
+  volume: string;
+  shadeOrNote: string;
+  visualType: ProductVisualType;
+  accentHex: string;
+  bestSeller?: boolean;
+  inStock: boolean;
+}
+
+export interface CartItem {
+  productId: string;
+  quantity: number;
+}
+
+export interface CosmeticOrderItem {
+  productId: string;
+  name: string;
+  brand: string;
+  price: number;
+  quantity: number;
+  visualType: ProductVisualType;
+  accentHex: string;
+}
+
+export interface CosmeticOrder {
+  orderId: string;
+  userId: string | null;
+  items: CosmeticOrderItem[];
+  subtotal: number;
+  discount: number;
+  promoCode: string | null;
+  shipping: number;
+  total: number;
+  paymentMethod: PaymentMethod;
+  status: 'Confirmed' | 'Packed' | 'Shipped' | 'Delivered';
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  address: string;
+  createdAt: string;
+}
+
+export interface CustomerUser {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+export interface Testimonial {
+  id: string;
+  name: string;
+  event: string;
+  city: string;
+  service: string;
+  quote: string;
+  rating: number;
+}
+
+export interface StudioSettings {
+  brandName: string;
+  tagline: string;
+  promoEnabled: boolean;
+  promoLabel: string;
+  promoMessage: string;
+  promoCode: string;
+  promoDiscountPercent: number;
+  freeShippingThreshold: number;
+  whatsappPhone: string;
+  studioAddress: string;
+  studioHours: string;
+}

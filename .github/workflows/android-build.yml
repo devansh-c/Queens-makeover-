@@ -1,0 +1,76 @@
+name: Queens Makeover Android APKs (Customer + Admin)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build ${{ matrix.flavor }} APK
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: customer
+            artifactName: QueensMakeover-Customer-APK
+            apkFilename: QueensMakeover-Customer.apk
+          - flavor: admin
+            artifactName: QueensMakeover-Admin-APK
+            apkFilename: QueensMakeover-Admin.apk
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 21 (for Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install web dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Generate PWA & launcher icons
+        run: node scripts/generate-pwa-icons.mjs
+
+      - name: Build ${{ matrix.flavor }} web bundle
+        run: npm run build:${{ matrix.flavor }}
+
+      - name: Configure Capacitor Android for ${{ matrix.flavor }}
+        run: |
+          rm -rf android
+          cp capacitor.${{ matrix.flavor }}.json capacitor.config.json
+          npm install --no-save --legacy-peer-deps @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2
+          npx cap add android
+          npx cap sync android
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Prepare named APK output
+        run: |
+          mkdir -p release-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/${{ matrix.apkFilename }}
+
+      - name: Upload ${{ matrix.apkFilename }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifactName }}
+          path: release-apk/${{ matrix.apkFilename }}
+          retention-days: 30

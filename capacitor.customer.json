@@ -1,0 +1,9 @@
+{
+  "appId": "com.queensmakeover.customer",
+  "appName": "Queens Makeover",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#FAF8F6"
+  }
+}
