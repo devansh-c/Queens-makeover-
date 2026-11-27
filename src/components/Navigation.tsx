@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import {
   CalendarHeart,
   Home,
+  MessageCircle,
   ShoppingBag,
   Sparkles,
   User,
@@ -10,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { AppTab } from '../types';
-import { CrownMark } from './BrandVisual';
+import { BrandLogo } from './BrandVisual';
 
 const NAV_ITEMS: {
   id: AppTab;
@@ -26,7 +27,15 @@ const NAV_ITEMS: {
 ];
 
 export function TopHeader() {
-  const { activeTab, setActiveTab, cartCount, setCartOpen, currentUser, studioSettings } = useStore();
+  const {
+    activeTab,
+    setActiveTab,
+    cartCount,
+    setCartOpen,
+    currentUser,
+    studioSettings,
+    openPriceRequest,
+  } = useStore();
 
   const handleNav = (tab: AppTab) => {
     setActiveTab(tab);
@@ -44,7 +53,7 @@ export function TopHeader() {
           onClick={() => handleNav('home')}
           className="flex items-center gap-2.5 text-[#121215] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#BE185D]"
         >
-          <CrownMark className="w-5 h-5 text-[#B88A32] shrink-0" />
+          <BrandLogo className="w-8 h-8 rounded-lg shadow-xs shrink-0" />
           <span className="font-serif text-xl sm:text-2xl font-semibold tracking-[0.06em]">
             {studioSettings.brandName}
           </span>
@@ -87,28 +96,49 @@ export function TopHeader() {
           })}
         </nav>
 
-        {/* Zone 3: Single Primary Action with Animated Count Pop */}
+        {/* Zone 3: Single Primary Action */}
         <div className="flex items-center shrink-0">
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={() => setCartOpen(true)}
-            aria-label={`Open shopping bag with ${cartCount} items`}
-            className="royal-sheen inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#121215] hover:bg-[#BE185D] transition-colors duration-200 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BE185D]"
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Bag</span>
-            <motion.span
-              key={cartCount}
-              initial={{ scale: 1.45, color: '#FFFFFF' }}
-              animate={{ scale: 1, color: '#E8D5AE' }}
-              transition={{ type: 'spring', stiffness: 480, damping: 20 }}
-              className="tabular-nums inline-block"
+          {studioSettings.hidePrices ? (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() =>
+                openPriceRequest({
+                  itemType: 'general',
+                  itemId: 'general-inquiry',
+                  itemName: 'Bridal Makeup, Lehenga & Cosmetics Quote',
+                  itemCategory: 'General Price Inquiry',
+                })
+              }
+              aria-label="Request for price quote"
+              className="royal-sheen inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors duration-200 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BE185D]"
             >
-              ({cartCount})
-            </motion.span>
-          </motion.button>
+              <MessageCircle className="w-4 h-4" />
+              <span>Request Price</span>
+            </motion.button>
+          ) : (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => setCartOpen(true)}
+              aria-label={`Open shopping bag with ${cartCount} items`}
+              className="royal-sheen inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#121215] hover:bg-[#BE185D] transition-colors duration-200 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BE185D]"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>Bag</span>
+              <motion.span
+                key={cartCount}
+                initial={{ scale: 1.45, color: '#FFFFFF' }}
+                animate={{ scale: 1, color: '#E8D5AE' }}
+                transition={{ type: 'spring', stiffness: 480, damping: 20 }}
+                className="tabular-nums inline-block"
+              >
+                ({cartCount})
+              </motion.span>
+            </motion.button>
+          )}
         </div>
       </div>
     </header>

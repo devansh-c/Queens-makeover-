@@ -52,7 +52,10 @@ export function MakeupBookingView() {
     getBookedSlotsForDate,
     bookMakeupAppointment,
     setActiveTab,
+    studioSettings,
+    openPriceRequest,
   } = useStore();
+  const hidePrices = studioSettings.hidePrices;
 
   const [activeCategory, setActiveCategory] = useState<'All' | MakeupCategory>('All');
   const todayISO = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -362,6 +365,7 @@ export function MakeupBookingView() {
                     <MakeupPackageVisual
                       palette={pkg.visualPalette}
                       category={pkg.category}
+                      imageUrl={pkg.imageUrl}
                       className="aspect-[16/10]"
                     />
                     <div className="p-5 flex flex-col flex-1">
@@ -394,25 +398,53 @@ export function MakeupBookingView() {
                         </ul>
                       </div>
 
-                      <div className="mt-4 pt-3.5 border-t border-[#F0E9E3] flex items-center justify-between">
-                        <span className="text-lg font-semibold text-[#121215] tabular-nums">
-                          {formatINR(pkg.price)}
-                        </span>
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.94 }}
-                          onClick={(ev) => {
-                            ev.stopPropagation();
-                            setSelectedMakeupPackageId(pkg.id);
-                          }}
-                          className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                            isSelected
-                              ? 'bg-[#BE185D] text-white'
-                              : 'bg-[#F5F0EC] text-[#121215] hover:bg-[#121215] hover:text-white'
-                          }`}
-                        >
-                          {isSelected ? 'Selected' : 'Choose Package'}
-                        </motion.button>
+                      <div className="mt-4 pt-3.5 border-t border-[#F0E9E3] flex items-center justify-between gap-2">
+                        {hidePrices ? (
+                          <>
+                            <span className="text-xs font-semibold text-[#B88A32]">
+                              Price on Request
+                            </span>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.94 }}
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                setSelectedMakeupPackageId(pkg.id);
+                                openPriceRequest({
+                                  itemType: 'makeup',
+                                  itemId: pkg.id,
+                                  itemName: pkg.name,
+                                  itemCategory: pkg.category,
+                                  itemImageUrl: pkg.imageUrl,
+                                });
+                              }}
+                              className="px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap bg-[#BE185D] text-white hover:bg-[#9D174D]"
+                            >
+                              Request for Price
+                            </motion.button>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-lg font-semibold text-[#121215] tabular-nums">
+                              {formatINR(pkg.price)}
+                            </span>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.94 }}
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                setSelectedMakeupPackageId(pkg.id);
+                              }}
+                              className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                                isSelected
+                                  ? 'bg-[#BE185D] text-white'
+                                  : 'bg-[#F5F0EC] text-[#121215] hover:bg-[#121215] hover:text-white'
+                              }`}
+                            >
+                              {isSelected ? 'Selected' : 'Choose Package'}
+                            </motion.button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </motion.article>
@@ -445,9 +477,15 @@ export function MakeupBookingView() {
                 <h3 className="font-serif text-xl font-semibold text-[#121215]">
                   {selectedPackage.name}
                 </h3>
-                <span className="text-base font-semibold text-[#BE185D] tabular-nums shrink-0">
-                  {formatINR(selectedPackage.price)}
-                </span>
+                {hidePrices ? (
+                  <span className="text-xs font-semibold text-[#B88A32] shrink-0">
+                    Price on Request
+                  </span>
+                ) : (
+                  <span className="text-base font-semibold text-[#BE185D] tabular-nums shrink-0">
+                    {formatINR(selectedPackage.price)}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-[#6B625D] mt-0.5">
                 {selectedPackage.category} · {selectedPackage.duration} · {selectedPackage.venueSupport}
@@ -700,77 +738,104 @@ export function MakeupBookingView() {
               </div>
             </div>
 
-            {/* Step 5: Payment Selection */}
-            <div className="space-y-3 pt-2 border-t border-[#EFE8E2]">
-              <p className="text-xs font-semibold text-[#121215]">5. Payment Option</p>
-              <div className="grid grid-cols-2 gap-2">
-                {(['25% Booking Advance', 'Full Payment'] as const).map((plan) => (
-                  <motion.button
-                    key={plan}
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => setPaymentPlan(plan)}
-                    className={`py-2 px-2.5 text-xs font-medium rounded-md border transition-colors ${
-                      paymentPlan === plan
-                        ? 'bg-[#121215] border-[#121215] text-white'
-                        : 'bg-white border-[#DDD4CC] text-[#4F4743]'
-                    }`}
-                  >
-                    {plan}
-                  </motion.button>
-                ))}
-              </div>
-
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                aria-label="Payment method"
-                className="w-full px-3 py-2.5 text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-              >
-                {PAYMENT_METHODS.map((method) => (
-                  <option key={method} value={method}>
-                    {method}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {formError && (
-              <motion.p
-                role="alert"
-                initial={{ opacity: 0, x: -6 }}
-                animate={{ opacity: 1, x: [0, -4, 4, -2, 0] }}
-                transition={{ duration: 0.35 }}
-                className="text-xs font-medium text-[#9D174D] bg-[#FDF2F8] border border-[#FBCFE8] px-3.5 py-2.5 rounded-md"
-              >
-                {formError}
-              </motion.p>
-            )}
-
-            {/* Step 6: Confirm Button */}
-            <div className="pt-2 border-t border-[#EFE8E2]">
-              <div className="flex items-center justify-between text-sm mb-3">
-                <span className="text-[#574F4B]">Payable Now ({paymentPlan})</span>
-                <motion.span
-                  key={payableNow}
-                  initial={{ scale: 1.12, color: '#BE185D' }}
-                  animate={{ scale: 1, color: '#121215' }}
-                  transition={{ duration: 0.25 }}
-                  className="text-lg font-semibold tabular-nums"
+            {/* Step 5 & 6: Payment Selection or Request for Price */}
+            {hidePrices ? (
+              <div className="pt-3 border-t border-[#EFE8E2] space-y-3">
+                <p className="text-xs text-[#574F4B]">
+                  Share your preferred package &amp; date — our studio admin will contact you directly with custom bridal pricing.
+                </p>
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.015 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() =>
+                    openPriceRequest({
+                      itemType: 'makeup',
+                      itemId: selectedPackage.id,
+                      itemName: `${selectedPackage.name}${selectedDate ? ` (${formatDisplayDate(selectedDate)}${selectedTimeSlot ? `, ${selectedTimeSlot}` : ''})` : ''}`,
+                      itemCategory: selectedPackage.category,
+                      itemImageUrl: selectedPackage.imageUrl,
+                    })
+                  }
+                  className="royal-sheen w-full py-3.5 px-5 text-sm font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md flex items-center justify-center gap-2"
                 >
-                  {formatINR(payableNow)}
-                </motion.span>
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Request for Price &amp; Consultation</span>
+                </motion.button>
               </div>
-              <motion.button
-                type="submit"
-                whileHover={{ scale: 1.015 }}
-                whileTap={{ scale: 0.97 }}
-                className="royal-sheen w-full py-3.5 px-5 text-sm font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md flex items-center justify-center gap-2"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Confirm Appointment &amp; Lock Slot</span>
-              </motion.button>
-            </div>
+            ) : (
+              <>
+                <div className="space-y-3 pt-2 border-t border-[#EFE8E2]">
+                  <p className="text-xs font-semibold text-[#121215]">5. Payment Option</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['25% Booking Advance', 'Full Payment'] as const).map((plan) => (
+                      <motion.button
+                        key={plan}
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => setPaymentPlan(plan)}
+                        className={`py-2 px-2.5 text-xs font-medium rounded-md border transition-colors ${
+                          paymentPlan === plan
+                            ? 'bg-[#121215] border-[#121215] text-white'
+                            : 'bg-white border-[#DDD4CC] text-[#4F4743]'
+                        }`}
+                      >
+                        {plan}
+                      </motion.button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                    aria-label="Payment method"
+                    className="w-full px-3 py-2.5 text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                  >
+                    {PAYMENT_METHODS.map((method) => (
+                      <option key={method} value={method}>
+                        {method}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {formError && (
+                  <motion.p
+                    role="alert"
+                    initial={{ opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: [0, -4, 4, -2, 0] }}
+                    transition={{ duration: 0.35 }}
+                    className="text-xs font-medium text-[#9D174D] bg-[#FDF2F8] border border-[#FBCFE8] px-3.5 py-2.5 rounded-md"
+                  >
+                    {formError}
+                  </motion.p>
+                )}
+
+                <div className="pt-2 border-t border-[#EFE8E2]">
+                  <div className="flex items-center justify-between text-sm mb-3">
+                    <span className="text-[#574F4B]">Payable Now ({paymentPlan})</span>
+                    <motion.span
+                      key={payableNow}
+                      initial={{ scale: 1.12, color: '#BE185D' }}
+                      animate={{ scale: 1, color: '#121215' }}
+                      transition={{ duration: 0.25 }}
+                      className="text-lg font-semibold tabular-nums"
+                    >
+                      {formatINR(payableNow)}
+                    </motion.span>
+                  </div>
+                  <motion.button
+                    type="submit"
+                    whileHover={{ scale: 1.015 }}
+                    whileTap={{ scale: 0.97 }}
+                    className="royal-sheen w-full py-3.5 px-5 text-sm font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md flex items-center justify-center gap-2"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Confirm Appointment &amp; Lock Slot</span>
+                  </motion.button>
+                </div>
+              </>
+            )}
           </form>
         </motion.div>
       </div>

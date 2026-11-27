@@ -21,6 +21,7 @@ export interface MakeupPackage {
   visualPalette: 'crimson' | 'rose' | 'champagne' | 'blush' | 'onyx' | 'gold' | 'marigold' | 'emerald';
   featured?: boolean;
   venueSupport: string;
+  imageUrl?: string;
 }
 
 export type PaymentMethod =
@@ -81,6 +82,7 @@ export interface LehengaItem {
   availabilityStatus: 'Available' | 'Limited Dates' | 'Made to Order';
   gallery: LehengaGallerySlide[];
   featured?: boolean;
+  imageUrl?: string;
 }
 
 export interface LehengaBooking {
@@ -141,6 +143,7 @@ export interface CosmeticProduct {
   accentHex: string;
   bestSeller?: boolean;
   inStock: boolean;
+  imageUrl?: string;
 }
 
 export interface CartItem {
@@ -208,4 +211,32 @@ export interface StudioSettings {
   whatsappPhone: string;
   studioAddress: string;
   studioHours: string;
+  hidePrices: boolean;
+}
+
+export type PriceInquiryItemType = 'makeup' | 'lehenga' | 'cosmetic' | 'general';
+
+export interface PriceRequestTarget {
+  itemType: PriceInquiryItemType;
+  itemId: string;
+  itemName: string;
+  itemCategory: string;
+  itemImageUrl?: string;
+}
+
+export interface PriceInquiry {
+  inquiryId: string;
+  itemType: PriceInquiryItemType;
+  itemId: string;
+  itemName: string;
+  itemCategory: string;
+  itemImageUrl?: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  eventDate: string;
+  notes: string;
+  status: 'New' | 'Contacted' | 'Quoted' | 'Closed';
+  adminNote: string;
+  createdAt: string;
 }

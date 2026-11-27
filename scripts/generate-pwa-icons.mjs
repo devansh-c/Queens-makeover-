@@ -5,6 +5,15 @@ import zlib from 'node:zlib';
 const publicDir = path.resolve(process.cwd(), 'public');
 fs.mkdirSync(publicDir, { recursive: true });
 
+if (
+  fs.existsSync(path.join(publicDir, 'queens-logo.png')) &&
+  fs.existsSync(path.join(publicDir, 'pwa-512x512.png')) &&
+  fs.existsSync(path.join(publicDir, 'admin-512x512.png'))
+) {
+  console.log('Official QM logo PWA icons already present in public/.');
+  process.exit(0);
+}
+
 // CRC32 table for valid PNG chunks
 const crcTable = new Uint32Array(256);
 for (let n = 0; n < 256; n++) {

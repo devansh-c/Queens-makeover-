@@ -46,6 +46,8 @@ import {
   MakeupAppointment,
   MakeupPackage,
   PaymentMethod,
+  PriceInquiry,
+  PriceRequestTarget,
   StudioSettings,
   Testimonial,
 } from '../types';
@@ -66,6 +68,7 @@ const STORAGE_KEYS = {
   manualBlockedSlots: 'qm_manual_blocked_slots_v1',
   adminUnlocked: 'qm_admin_unlocked_v1',
   adminPinHash: 'qm_admin_pin_hash_v1',
+  priceInquiries: 'qm_price_inquiries_v1',
 };
 
 const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
@@ -80,6 +83,7 @@ const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   whatsappPhone: '919876543210',
   studioAddress: '14 Royal Arcade, Linking Road, Mumbai',
   studioHours: '07:00 AM – 09:00 PM',
+  hidePrices: false,
 };
 
 interface CloudSlotLock {
@@ -274,6 +278,19 @@ export interface PlaceOrderInput {
   promoCode: string | null;
 }
 
+export interface SubmitPriceInquiryInput {
+  itemType: PriceRequestTarget['itemType'];
+  itemId: string;
+  itemName: string;
+  itemCategory: string;
+  itemImageUrl?: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  eventDate: string;
+  notes: string;
+}
+
 interface StoreContextValue {
   activeTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
@@ -284,6 +301,20 @@ interface StoreContextValue {
   setCartOpen: (open: boolean) => void;
   toast: string | null;
   showToast: (message: string) => void;
+
+  // Request for Price Modal & Live Leads
+  priceRequestTarget: PriceRequestTarget | null;
+  openPriceRequest: (target: PriceRequestTarget) => void;
+  closePriceRequest: () => void;
+  priceInquiries: PriceInquiry[];
+  submitPriceInquiry: (
+    input: SubmitPriceInquiryInput
+  ) => Promise<{ ok: boolean; inquiry?: PriceInquiry; error?: string }>;
+  updatePriceInquiry: (
+    inquiryId: string,
+    updates: { status?: PriceInquiry['status']; adminNote?: string }
+  ) => void;
+  deletePriceInquiry: (inquiryId: string) => void;
 
   // Firebase Cloud Auth & Live Sync State
   firebaseUser: FirebaseUser | null;
@@ -431,9 +462,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [testimonials, setTestimonials] = useState<Testimonial[]>(() =>
     loadFromStorage<Testimonial[]>(STORAGE_KEYS.testimonials, TESTIMONIALS)
   );
-  const [studioSettings, setStudioSettings] = useState<StudioSettings>(() =>
-    loadFromStorage<StudioSettings>(STORAGE_KEYS.settings, DEFAULT_STUDIO_SETTINGS)
-  );
+  const [studioSettings, setStudioSettings] = useState<StudioSettings>(() => ({
+    ...DEFAULT_STUDIO_SETTINGS,
+    ...loadFromStorage<Partial<StudioSettings>>(STORAGE_KEYS.settings, DEFAULT_STUDIO_SETTINGS),
+  }));
   const [manualBlockedSlots, setManualBlockedSlots] = useState<Record<string, string[]>>(() =>
     loadFromStorage<Record<string, string[]>>(STORAGE_KEYS.manualBlockedSlots, {})
   );
@@ -449,6 +481,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
   const [cartOpen, setCartOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [priceRequestTarget, setPriceRequestTarget] = useState<PriceRequestTarget | null>(null);
+  const [priceInquiries, setPriceInquiries] = useState<PriceInquiry[]>(() =>
+    loadFromStorage<PriceInquiry[]>(STORAGE_KEYS.priceInquiries, [])
+  );
 
   const [users, setUsers] = useState<CustomerUser[]>(() =>
     loadFromStorage<CustomerUser[]>(STORAGE_KEYS.users, [])
@@ -541,6 +577,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEYS.adminPinHash, JSON.stringify(adminPinHash));
     }
   }, [adminPinHash]);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.priceInquiries, JSON.stringify(priceInquiries));
+  }, [priceInquiries]);
 
   useEffect(() => {
     if (!toast) return;
@@ -632,6 +671,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             whatsappPhone: String(d.whatsappPhone ?? DEFAULT_STUDIO_SETTINGS.whatsappPhone),
             studioAddress: String(d.studioAddress ?? DEFAULT_STUDIO_SETTINGS.studioAddress),
             studioHours: String(d.studioHours ?? DEFAULT_STUDIO_SETTINGS.studioHours),
+            hidePrices: Boolean(d.hidePrices ?? false),
           });
         }
       },
@@ -863,6 +903,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
 
     let unsubUsers = () => {};
+    let unsubPriceInquiries = () => {};
     if (isCloudAdmin) {
       unsubUsers = onSnapshot(
         collection(db, 'users'),
@@ -883,6 +924,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         },
         (err) => reportFirestoreError(err, OperationType.LIST, 'users')
       );
+
+      unsubPriceInquiries = onSnapshot(
+        collection(db, 'priceInquiries'),
+        (snap) => {
+          const list: PriceInquiry[] = snap.docs
+            .map((d) => {
+              const data = d.data();
+              return {
+                inquiryId: String(data.inquiryId ?? d.id),
+                itemType: (data.itemType ?? 'general') as PriceInquiry['itemType'],
+                itemId: String(data.itemId ?? ''),
+                itemName: String(data.itemName ?? ''),
+                itemCategory: String(data.itemCategory ?? ''),
+                itemImageUrl: data.itemImageUrl ? String(data.itemImageUrl) : undefined,
+                customerName: String(data.customerName ?? ''),
+                customerPhone: String(data.customerPhone ?? ''),
+                customerEmail: String(data.customerEmail ?? ''),
+                eventDate: String(data.eventDate ?? ''),
+                notes: String(data.notes ?? ''),
+                status: (data.status ?? 'New') as PriceInquiry['status'],
+                adminNote: String(data.adminNote ?? ''),
+                createdAt: toISOStringSafe(data.createdAt),
+              };
+            })
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+          setPriceInquiries(list);
+        },
+        (err) => reportFirestoreError(err, OperationType.LIST, 'priceInquiries')
+      );
     }
 
     return () => {
@@ -891,6 +961,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unsubLehengaBookings();
       unsubOrders();
       unsubUsers();
+      unsubPriceInquiries();
     };
   }, [authReady, firebaseUser, isCloudAdmin, reportFirestoreError]);
 
@@ -1059,10 +1130,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         whatsappPhone: merged.whatsappPhone.slice(0, 20),
         studioAddress: merged.studioAddress.slice(0, 240),
         studioHours: merged.studioHours.slice(0, 80),
+        hidePrices: Boolean(merged.hidePrices),
         updatedAt: serverTimestamp(),
       }).catch((err) => reportFirestoreError(err, OperationType.WRITE, 'studioSettings/main'));
     }
-    showToast('Studio settings updated');
+    showToast(
+      typeof updates.hidePrices === 'boolean' && Object.keys(updates).length === 1
+        ? updates.hidePrices
+          ? 'Prices hidden — Request for Price mode active'
+          : 'Prices visible on storefront'
+        : 'Studio settings updated'
+    );
   };
 
   const toggleManualBlockedSlot = (date: string, timeSlot: string) => {
@@ -1114,10 +1192,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Admin CRUD: Makeup Packages & Appointments
   const addMakeupPackage = (pkg: Omit<MakeupPackage, 'id'>) => {
+    const cleanImageUrl = (pkg.imageUrl ?? '').trim().slice(0, 350000);
     const created: MakeupPackage = {
       ...pkg,
       id: `mkp-${Date.now()}`,
       featured: Boolean(pkg.featured),
+      imageUrl: cleanImageUrl || undefined,
     };
     setMakeupPackages((prev) => [created, ...prev]);
     if (isCloudAdmin) {
@@ -1132,6 +1212,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         visualPalette: created.visualPalette,
         featured: Boolean(created.featured),
         venueSupport: created.venueSupport.slice(0, 80),
+        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
       }).catch((err) =>
         reportFirestoreError(err, OperationType.CREATE, `makeupPackages/${created.id}`)
       );
@@ -1142,7 +1223,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateMakeupPackage = (id: string, updates: Partial<MakeupPackage>) => {
     const current = makeupPackages.find((p) => p.id === id);
     if (!current) return;
-    const updated: MakeupPackage = { ...current, ...updates };
+    const rawImg = updates.imageUrl !== undefined ? updates.imageUrl : current.imageUrl;
+    const cleanImageUrl = (rawImg ?? '').trim().slice(0, 350000);
+    const updated: MakeupPackage = {
+      ...current,
+      ...updates,
+      imageUrl: cleanImageUrl || undefined,
+    };
     setMakeupPackages((prev) => prev.map((p) => (p.id === id ? updated : p)));
     if (isCloudAdmin) {
       void setDoc(doc(db, 'makeupPackages', id), {
@@ -1156,6 +1243,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         visualPalette: updated.visualPalette,
         featured: Boolean(updated.featured),
         venueSupport: updated.venueSupport.slice(0, 80),
+        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
       }).catch((err) =>
         reportFirestoreError(err, OperationType.UPDATE, `makeupPackages/${id}`)
       );
@@ -1213,10 +1301,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Admin CRUD: Lehengas & Bookings
   const addLehenga = (item: Omit<LehengaItem, 'id'>) => {
+    const cleanImageUrl = (item.imageUrl ?? '').trim().slice(0, 350000);
     const created: LehengaItem = {
       ...item,
       id: `lhg-${Date.now()}`,
       featured: Boolean(item.featured),
+      imageUrl: cleanImageUrl || undefined,
     };
     setLehengas((prev) => [created, ...prev]);
     if (isCloudAdmin) {
@@ -1236,6 +1326,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         availabilityStatus: created.availabilityStatus,
         gallery: created.gallery.slice(0, 10),
         featured: Boolean(created.featured),
+        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
       }).catch((err) =>
         reportFirestoreError(err, OperationType.CREATE, `lehengas/${created.id}`)
       );
@@ -1246,7 +1337,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateLehenga = (id: string, updates: Partial<LehengaItem>) => {
     const current = lehengas.find((l) => l.id === id);
     if (!current) return;
-    const updated: LehengaItem = { ...current, ...updates };
+    const rawImg = updates.imageUrl !== undefined ? updates.imageUrl : current.imageUrl;
+    const cleanImageUrl = (rawImg ?? '').trim().slice(0, 350000);
+    const updated: LehengaItem = {
+      ...current,
+      ...updates,
+      imageUrl: cleanImageUrl || undefined,
+    };
     setLehengas((prev) => prev.map((l) => (l.id === id ? updated : l)));
     if (isCloudAdmin) {
       void setDoc(doc(db, 'lehengas', id), {
@@ -1265,6 +1362,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         availabilityStatus: updated.availabilityStatus,
         gallery: updated.gallery.slice(0, 10),
         featured: Boolean(updated.featured),
+        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
       }).catch((err) => reportFirestoreError(err, OperationType.UPDATE, `lehengas/${id}`));
     }
     showToast('Lehenga updated');
@@ -1310,10 +1408,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Admin CRUD: Cosmetics & Orders
   const addCosmeticProduct = (item: Omit<CosmeticProduct, 'id'>) => {
+    const cleanImageUrl = (item.imageUrl ?? '').trim().slice(0, 350000);
     const created: CosmeticProduct = {
       ...item,
       id: `prd-${Date.now()}`,
       bestSeller: Boolean(item.bestSeller),
+      imageUrl: cleanImageUrl || undefined,
     };
     setCosmeticProducts((prev) => [created, ...prev]);
     if (isCloudAdmin) {
@@ -1333,6 +1433,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         accentHex: created.accentHex.slice(0, 16),
         bestSeller: Boolean(created.bestSeller),
         inStock: Boolean(created.inStock),
+        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
       }).catch((err) =>
         reportFirestoreError(err, OperationType.CREATE, `cosmeticProducts/${created.id}`)
       );
@@ -1343,7 +1444,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateCosmeticProduct = (id: string, updates: Partial<CosmeticProduct>) => {
     const current = cosmeticProducts.find((p) => p.id === id);
     if (!current) return;
-    const updated: CosmeticProduct = { ...current, ...updates };
+    const rawImg = updates.imageUrl !== undefined ? updates.imageUrl : current.imageUrl;
+    const cleanImageUrl = (rawImg ?? '').trim().slice(0, 350000);
+    const updated: CosmeticProduct = {
+      ...current,
+      ...updates,
+      imageUrl: cleanImageUrl || undefined,
+    };
     setCosmeticProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
     if (isCloudAdmin) {
       void setDoc(doc(db, 'cosmeticProducts', id), {
@@ -1362,6 +1469,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         accentHex: updated.accentHex.slice(0, 16),
         bestSeller: Boolean(updated.bestSeller),
         inStock: Boolean(updated.inStock),
+        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
       }).catch((err) =>
         reportFirestoreError(err, OperationType.UPDATE, `cosmeticProducts/${id}`)
       );
@@ -1431,6 +1539,110 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       );
     }
     showToast('Testimonial removed');
+  };
+
+  // Price Request Leads (Customer Submit -> Admin Live Inbox)
+  const openPriceRequest = useCallback((target: PriceRequestTarget) => {
+    setPriceRequestTarget(target);
+  }, []);
+
+  const closePriceRequest = useCallback(() => {
+    setPriceRequestTarget(null);
+  }, []);
+
+  const submitPriceInquiry: StoreContextValue['submitPriceInquiry'] = async (input) => {
+    const cleanName = input.customerName.trim().slice(0, 100);
+    const cleanPhone = input.customerPhone.replace(/[^\d+\s-]/g, '').trim().slice(0, 20);
+    const digitCount = cleanPhone.replace(/\D/g, '').length;
+    if (!cleanName) {
+      return { ok: false, error: 'Please enter your name.' };
+    }
+    if (digitCount < 7) {
+      return { ok: false, error: 'Please enter a valid mobile / WhatsApp number.' };
+    }
+
+    const inquiryId = generateBookingId('PRC');
+    const cleanImg = (input.itemImageUrl ?? '').trim().slice(0, 350000);
+    const inquiry: PriceInquiry = {
+      inquiryId,
+      itemType: input.itemType,
+      itemId: input.itemId.slice(0, 128),
+      itemName: input.itemName.trim().slice(0, 140),
+      itemCategory: input.itemCategory.trim().slice(0, 80),
+      itemImageUrl: cleanImg || undefined,
+      customerName: cleanName,
+      customerPhone: cleanPhone,
+      customerEmail: input.customerEmail.trim().slice(0, 160),
+      eventDate: input.eventDate.trim().slice(0, 20),
+      notes: input.notes.trim().slice(0, 600),
+      status: 'New',
+      adminNote: '',
+      createdAt: new Date().toISOString(),
+    };
+
+    setPriceInquiries((prev) => [inquiry, ...prev]);
+
+    try {
+      await setDoc(doc(db, 'priceInquiries', inquiryId), {
+        inquiryId,
+        itemType: inquiry.itemType,
+        itemId: inquiry.itemId,
+        itemName: inquiry.itemName,
+        itemCategory: inquiry.itemCategory,
+        ...(cleanImg ? { itemImageUrl: cleanImg } : {}),
+        customerName: inquiry.customerName,
+        customerPhone: inquiry.customerPhone,
+        customerEmail: inquiry.customerEmail,
+        eventDate: inquiry.eventDate,
+        notes: inquiry.notes,
+        status: 'New',
+        adminNote: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      reportFirestoreError(err, OperationType.CREATE, `priceInquiries/${inquiryId}`);
+    }
+
+    showToast(`Price request sent · ${inquiryId}`);
+    return { ok: true, inquiry };
+  };
+
+  const updatePriceInquiry: StoreContextValue['updatePriceInquiry'] = (inquiryId, updates) => {
+    const existing = priceInquiries.find((i) => i.inquiryId === inquiryId);
+    if (!existing) return;
+    const nextStatus = updates.status ?? existing.status;
+    const nextNote =
+      updates.adminNote !== undefined
+        ? updates.adminNote.slice(0, 500)
+        : existing.adminNote;
+
+    setPriceInquiries((prev) =>
+      prev.map((i) =>
+        i.inquiryId === inquiryId ? { ...i, status: nextStatus, adminNote: nextNote } : i
+      )
+    );
+
+    if (isCloudAdmin) {
+      void updateDoc(doc(db, 'priceInquiries', inquiryId), {
+        status: nextStatus,
+        adminNote: nextNote,
+        updatedAt: serverTimestamp(),
+      }).catch((err) =>
+        reportFirestoreError(err, OperationType.UPDATE, `priceInquiries/${inquiryId}`)
+      );
+    }
+    showToast(`Price request ${inquiryId} updated`);
+  };
+
+  const deletePriceInquiry = (inquiryId: string) => {
+    setPriceInquiries((prev) => prev.filter((i) => i.inquiryId !== inquiryId));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'priceInquiries', inquiryId)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `priceInquiries/${inquiryId}`)
+      );
+    }
+    showToast(`Price request ${inquiryId} deleted`);
   };
 
   // Local + Cloud Customer Authentication Handlers
@@ -2028,6 +2240,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setCartOpen,
         toast,
         showToast,
+        priceRequestTarget,
+        openPriceRequest,
+        closePriceRequest,
+        priceInquiries,
+        submitPriceInquiry,
+        updatePriceInquiry,
+        deletePriceInquiry,
         firebaseUser,
         authReady,
         isCloudAdmin,

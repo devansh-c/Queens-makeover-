@@ -16,6 +16,7 @@
         "whatsappPhone": { "type": "string", "maxLength": 20 },
         "studioAddress": { "type": "string", "maxLength": 240 },
         "studioHours": { "type": "string", "maxLength": 80 },
+        "hidePrices": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["brandName", "tagline", "promoEnabled", "promoCode", "promoDiscountPercent", "freeShippingThreshold", "whatsappPhone", "studioAddress", "studioHours"]
@@ -34,7 +35,8 @@
         "includedServices": { "type": "array" },
         "visualPalette": { "type": "string", "enum": ["crimson", "rose", "champagne", "blush", "onyx", "gold", "marigold", "emerald"] },
         "featured": { "type": "boolean" },
-        "venueSupport": { "type": "string", "maxLength": 80 }
+        "venueSupport": { "type": "string", "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 350000 }
       },
       "required": ["id", "name", "category", "description", "price", "duration", "includedServices", "visualPalette", "venueSupport"]
     },
@@ -57,7 +59,8 @@
         "securityDeposit": { "type": "number" },
         "availabilityStatus": { "type": "string", "enum": ["Available", "Limited Dates", "Made to Order"] },
         "gallery": { "type": "array" },
-        "featured": { "type": "boolean" }
+        "featured": { "type": "boolean" },
+        "imageUrl": { "type": "string", "maxLength": 350000 }
       },
       "required": ["id", "name", "category", "description", "fabric", "embroidery", "sizes", "colors", "rentalPrice", "extraDayPrice", "purchasePrice", "securityDeposit", "availabilityStatus", "gallery"]
     },
@@ -80,7 +83,8 @@
         "visualType": { "type": "string", "enum": ["lipstick", "foundation", "kajal", "serum", "facewash", "moisturizer", "palette", "brushes"] },
         "accentHex": { "type": "string", "maxLength": 16 },
         "bestSeller": { "type": "boolean" },
-        "inStock": { "type": "boolean" }
+        "inStock": { "type": "boolean" },
+        "imageUrl": { "type": "string", "maxLength": 350000 }
       },
       "required": ["id", "name", "brand", "category", "description", "price", "mrp", "rating", "reviewCount", "volume", "shadeOrNote", "visualType", "accentHex", "inStock"]
     },
@@ -220,6 +224,29 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "createdAt"]
+    },
+    "PriceInquiry": {
+      "title": "PriceInquiry",
+      "description": "Customer price quote request submitted when prices are hidden or on inquiry.",
+      "type": "object",
+      "properties": {
+        "inquiryId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "itemType": { "type": "string", "enum": ["makeup", "lehenga", "cosmetic", "general"] },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "itemCategory": { "type": "string", "maxLength": 80 },
+        "itemImageUrl": { "type": "string", "maxLength": 350000 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "customerPhone": { "type": "string", "minLength": 7, "maxLength": 20 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "eventDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["New", "Contacted", "Quoted", "Closed"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inquiryId", "itemType", "itemId", "itemName", "itemCategory", "customerName", "customerPhone", "customerEmail", "eventDate", "notes", "status", "adminNote", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -266,6 +293,10 @@
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminGrant" },
       "description": "Studio administrator role grants."
+    },
+    "/priceInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/PriceInquiry" },
+      "description": "Private customer price request leads readable and manageable strictly by verified admins."
     }
   }
 }

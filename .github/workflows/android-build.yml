@@ -57,8 +57,12 @@ jobs:
         run: |
           rm -rf android
           cp capacitor.${{ matrix.flavor }}.json capacitor.config.json
-          npm install --no-save --legacy-peer-deps @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2
+          mkdir -p resources
+          cp public/queens-logo.png resources/icon.png
+          cp public/queens-logo.png resources/splash.png
+          npm install --no-save --legacy-peer-deps @capacitor/core@^6.1.2 @capacitor/cli@^6.1.2 @capacitor/android@^6.1.2 @capacitor/assets@^3.0.5
           npx cap add android
+          npx capacitor-assets generate --android --iconBackgroundColor '#2D040D' --iconBackgroundColorDark '#2D040D' --splashBackgroundColor '#2D040D' --splashBackgroundColorDark '#2D040D'
           npx cap sync android
 
       - name: Build Android APK

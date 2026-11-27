@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Heart,
+  MessageCircle,
   Minus,
   Plus,
   Search,
@@ -28,7 +29,9 @@ export function CosmeticsStoreView() {
     toggleWishlist,
     isWishlisted,
     setCartOpen,
+    openPriceRequest,
   } = useStore();
+  const hidePrices = studioSettings.hidePrices;
 
   const [selectedCategory, setSelectedCategory] = useState<'All' | CosmeticCategory>('All');
   const [selectedBrand, setSelectedBrand] = useState<string>('All Brands');
@@ -93,8 +96,9 @@ export function CosmeticsStoreView() {
           Queens Atelier Beauty Boutique
         </h1>
         <p className="mt-2.5 text-sm sm:text-base text-[#574F4B] max-w-2xl">
-          Shop studio-tested lipsticks, HD foundations, waterproof kajals, botanical skincare, and
-          pro brushes. Free shipping on orders above {formatINR(studioSettings.freeShippingThreshold)}.
+          {hidePrices
+            ? 'Explore studio-tested lipsticks, HD foundations, waterproof kajals, botanical skincare, and pro brushes. Tap Request for Price on any item for instant studio rates.'
+            : `Shop studio-tested lipsticks, HD foundations, waterproof kajals, botanical skincare, and pro brushes. Free shipping on orders above ${formatINR(studioSettings.freeShippingThreshold)}.`}
         </p>
       </motion.div>
 
@@ -135,7 +139,7 @@ export function CosmeticsStoreView() {
         transition={{ duration: 0.35, delay: 0.08, ease: ROYAL_EASE }}
         className="mt-4 bg-white border border-[#E7DFD8] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center"
       >
-        <div className="relative lg:col-span-4">
+        <div className={hidePrices ? 'lg:col-span-5 relative' : 'relative lg:col-span-4'}>
           <Search className="w-4 h-4 text-[#8C817A] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -146,7 +150,7 @@ export function CosmeticsStoreView() {
           />
         </div>
 
-        <div className="lg:col-span-3">
+        <div className={hidePrices ? 'lg:col-span-4' : 'lg:col-span-3'}>
           <select
             value={selectedBrand}
             onChange={(e) => setSelectedBrand(e.target.value)}
@@ -161,21 +165,23 @@ export function CosmeticsStoreView() {
           </select>
         </div>
 
-        <div className="lg:col-span-3">
-          <select
-            value={priceRange}
-            onChange={(e) => setPriceRange(e.target.value as PriceRange)}
-            aria-label="Filter by price range"
-            className="w-full px-3 py-2 text-xs sm:text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-          >
-            <option value="all">All Price Ranges</option>
-            <option value="under-1000">Under ₹1,000</option>
-            <option value="1000-1999">₹1,000 – ₹1,999</option>
-            <option value="2000-plus">₹2,000 &amp; Above</option>
-          </select>
-        </div>
+        {!hidePrices && (
+          <div className="lg:col-span-3">
+            <select
+              value={priceRange}
+              onChange={(e) => setPriceRange(e.target.value as PriceRange)}
+              aria-label="Filter by price range"
+              className="w-full px-3 py-2 text-xs sm:text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+            >
+              <option value="all">All Price Ranges</option>
+              <option value="under-1000">Under ₹1,000</option>
+              <option value="1000-1999">₹1,000 – ₹1,999</option>
+              <option value="2000-plus">₹2,000 &amp; Above</option>
+            </select>
+          </div>
+        )}
 
-        <div className="lg:col-span-2">
+        <div className={hidePrices ? 'lg:col-span-3' : 'lg:col-span-2'}>
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortMode)}
@@ -183,8 +189,8 @@ export function CosmeticsStoreView() {
             className="w-full px-3 py-2 text-xs sm:text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
           >
             <option value="featured">Featured</option>
-            <option value="price-asc">Price: Low to High</option>
-            <option value="price-desc">Price: High to Low</option>
+            {!hidePrices && <option value="price-asc">Price: Low to High</option>}
+            {!hidePrices && <option value="price-desc">Price: High to Low</option>}
             <option value="rating">Top Rated</option>
           </select>
         </div>
@@ -263,6 +269,7 @@ export function CosmeticsStoreView() {
                       accentHex={product.accentHex}
                       brand={product.brand}
                       name={product.name}
+                      imageUrl={product.imageUrl}
                     />
                     <motion.button
                       type="button"
@@ -307,92 +314,128 @@ export function CosmeticsStoreView() {
                       {product.shadeOrNote} · {product.volume}
                     </p>
 
-                    <div className="mt-3 pt-3 border-t border-[#F0E9E3] flex items-baseline gap-2 tabular-nums">
-                      <span className="text-base font-semibold text-[#121215]">
-                        {formatINR(product.price)}
-                      </span>
-                      <span className="text-xs text-[#8C817A] line-through">
-                        {formatINR(product.mrp)}
-                      </span>
-                      <span className="text-[11px] font-medium text-[#BE185D]">
-                        {discountPct}% off
-                      </span>
-                    </div>
-
-                    <div className="mt-4">
-                      <AnimatePresence mode="wait" initial={false}>
-                        {cartEntry ? (
-                          <motion.div
-                            key="qty-controls"
-                            initial={{ opacity: 0, scale: 0.94 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.94 }}
-                            transition={{ duration: 0.18 }}
-                            className="flex items-center gap-2"
-                          >
-                            <div className="flex-1 flex items-center justify-between border border-[#121215] rounded-md h-10 px-2">
-                              <motion.button
-                                type="button"
-                                whileTap={{ scale: 0.8 }}
-                                onClick={() =>
-                                  updateCartQuantity(product.id, cartEntry.quantity - 1)
-                                }
-                                aria-label="Decrease quantity"
-                                className="p-1.5 text-[#121215] hover:text-[#BE185D]"
-                              >
-                                <Minus className="w-3.5 h-3.5" />
-                              </motion.button>
-                              <motion.span
-                                key={cartEntry.quantity}
-                                initial={{ scale: 1.25 }}
-                                animate={{ scale: 1 }}
-                                className="text-xs font-semibold tabular-nums"
-                              >
-                                {cartEntry.quantity} in bag
-                              </motion.span>
-                              <motion.button
-                                type="button"
-                                whileTap={{ scale: 0.8 }}
-                                onClick={() =>
-                                  updateCartQuantity(product.id, cartEntry.quantity + 1)
-                                }
-                                aria-label="Increase quantity"
-                                className="p-1.5 text-[#121215] hover:text-[#BE185D]"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </motion.button>
-                            </div>
-                            <motion.button
-                              type="button"
-                              whileTap={{ scale: 0.95 }}
-                              onClick={() => setCartOpen(true)}
-                              className="royal-sheen px-3 h-10 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] rounded-md whitespace-nowrap"
-                            >
-                              Checkout
-                            </motion.button>
-                          </motion.div>
-                        ) : (
+                    {hidePrices ? (
+                      <>
+                        <div className="mt-3 pt-3 border-t border-[#F0E9E3]">
+                          <span className="text-xs font-semibold text-[#B88A32]">
+                            Price on Request
+                          </span>
+                        </div>
+                        <div className="mt-4">
                           <motion.button
-                            key="add-btn"
                             type="button"
                             disabled={!product.inStock}
-                            initial={{ opacity: 0, scale: 0.96 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.96 }}
                             whileTap={product.inStock ? { scale: 0.95 } : undefined}
-                            onClick={() => addToCart(product.id)}
+                            onClick={() =>
+                              openPriceRequest({
+                                itemType: 'cosmetic',
+                                itemId: product.id,
+                                itemName: `${product.brand} ${product.name}`,
+                                itemCategory: product.category,
+                                itemImageUrl: product.imageUrl,
+                              })
+                            }
                             className={`w-full h-10 inline-flex items-center justify-center gap-2 text-xs font-medium rounded-md transition-colors ${
                               product.inStock
-                                ? 'royal-sheen text-white bg-[#121215] hover:bg-[#BE185D]'
+                                ? 'royal-sheen text-white bg-[#BE185D] hover:bg-[#9D174D]'
                                 : 'bg-[#F2ECE7] text-[#8C817A] cursor-not-allowed'
                             }`}
                           >
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                            <span>{product.inStock ? 'Add to Bag' : 'Out of Stock'}</span>
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>{product.inStock ? 'Request for Price' : 'Out of Stock'}</span>
                           </motion.button>
-                        )}
-                      </AnimatePresence>
-                    </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="mt-3 pt-3 border-t border-[#F0E9E3] flex items-baseline gap-2 tabular-nums">
+                          <span className="text-base font-semibold text-[#121215]">
+                            {formatINR(product.price)}
+                          </span>
+                          <span className="text-xs text-[#8C817A] line-through">
+                            {formatINR(product.mrp)}
+                          </span>
+                          <span className="text-[11px] font-medium text-[#BE185D]">
+                            {discountPct}% off
+                          </span>
+                        </div>
+
+                        <div className="mt-4">
+                          <AnimatePresence mode="wait" initial={false}>
+                            {cartEntry ? (
+                              <motion.div
+                                key="qty-controls"
+                                initial={{ opacity: 0, scale: 0.94 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.94 }}
+                                transition={{ duration: 0.18 }}
+                                className="flex items-center gap-2"
+                              >
+                                <div className="flex-1 flex items-center justify-between border border-[#121215] rounded-md h-10 px-2">
+                                  <motion.button
+                                    type="button"
+                                    whileTap={{ scale: 0.8 }}
+                                    onClick={() =>
+                                      updateCartQuantity(product.id, cartEntry.quantity - 1)
+                                    }
+                                    aria-label="Decrease quantity"
+                                    className="p-1.5 text-[#121215] hover:text-[#BE185D]"
+                                  >
+                                    <Minus className="w-3.5 h-3.5" />
+                                  </motion.button>
+                                  <motion.span
+                                    key={cartEntry.quantity}
+                                    initial={{ scale: 1.25 }}
+                                    animate={{ scale: 1 }}
+                                    className="text-xs font-semibold tabular-nums"
+                                  >
+                                    {cartEntry.quantity} in bag
+                                  </motion.span>
+                                  <motion.button
+                                    type="button"
+                                    whileTap={{ scale: 0.8 }}
+                                    onClick={() =>
+                                      updateCartQuantity(product.id, cartEntry.quantity + 1)
+                                    }
+                                    aria-label="Increase quantity"
+                                    className="p-1.5 text-[#121215] hover:text-[#BE185D]"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" />
+                                  </motion.button>
+                                </div>
+                                <motion.button
+                                  type="button"
+                                  whileTap={{ scale: 0.95 }}
+                                  onClick={() => setCartOpen(true)}
+                                  className="royal-sheen px-3 h-10 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] rounded-md whitespace-nowrap"
+                                >
+                                  Checkout
+                                </motion.button>
+                              </motion.div>
+                            ) : (
+                              <motion.button
+                                key="add-btn"
+                                type="button"
+                                disabled={!product.inStock}
+                                initial={{ opacity: 0, scale: 0.96 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.96 }}
+                                whileTap={product.inStock ? { scale: 0.95 } : undefined}
+                                onClick={() => addToCart(product.id)}
+                                className={`w-full h-10 inline-flex items-center justify-center gap-2 text-xs font-medium rounded-md transition-colors ${
+                                  product.inStock
+                                    ? 'royal-sheen text-white bg-[#121215] hover:bg-[#BE185D]'
+                                    : 'bg-[#F2ECE7] text-[#8C817A] cursor-not-allowed'
+                                }`}
+                              >
+                                <ShoppingBag className="w-3.5 h-3.5" />
+                                <span>{product.inStock ? 'Add to Bag' : 'Out of Stock'}</span>
+                              </motion.button>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </motion.article>
               );

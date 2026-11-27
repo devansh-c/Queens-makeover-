@@ -1,7 +1,27 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ProductVisualType } from '../types';
 import { ROYAL_EASE } from './MotionPrimitives';
+
+export function BrandLogo({ className = 'w-8 h-8 rounded-lg' }: { className?: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return <CrownMark className="w-5 h-5 text-[#B88A32] shrink-0" />;
+  }
+
+  return (
+    <motion.img
+      src="/queens-logo.png"
+      alt="Queens Makeover Logo"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      whileHover={{ scale: 1.07, rotate: -2 }}
+      transition={{ type: 'spring', stiffness: 400, damping: 20 }}
+      className={`object-cover select-none ${className}`}
+    />
+  );
+}
 
 export function CrownMark({ className = 'w-5 h-5' }: { className?: string }) {
   return (
@@ -311,13 +331,21 @@ const MAKEUP_PALETTES: Record<
 export function MakeupPackageVisual({
   palette,
   category,
+  imageUrl,
   className = 'aspect-[4/3]',
 }: {
   palette: string;
   category: string;
+  imageUrl?: string;
   className?: string;
 }) {
   const theme = MAKEUP_PALETTES[palette] || MAKEUP_PALETTES.crimson;
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+  const showCustomImage = Boolean(imageUrl && imageUrl.trim().length > 0 && !imgFailed);
+
   return (
     <div
       className={`relative w-full overflow-hidden select-none royal-sheen ${className}`}
@@ -327,10 +355,19 @@ export function MakeupPackageVisual({
       role="img"
       aria-label={`${category} editorial artwork`}
     >
-      <svg
-        viewBox="0 0 400 300"
-        className="w-full h-full transition-transform duration-500 ease-out group-hover:scale-105"
-      >
+      {showCustomImage ? (
+        <img
+          src={imageUrl}
+          alt={category}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+        />
+      ) : (
+        <svg
+          viewBox="0 0 400 300"
+          className="w-full h-full transition-transform duration-500 ease-out group-hover:scale-105"
+        >
         <path
           d="M54 275 V112 C54 64 114 38 200 38 C286 38 346 64 346 112 V275"
           fill="none"
@@ -371,7 +408,8 @@ export function MakeupPackageVisual({
         <circle cx="88" cy="196" r="6" fill={theme.metal} opacity="0.85" />
         <circle cx="318" cy="84" r="3.5" fill={theme.metal} opacity="0.8" />
         <circle cx="330" cy="96" r="2" fill="#FCE7F3" opacity="0.7" />
-      </svg>
+        </svg>
+      )}
 
       <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/70 to-transparent" />
       <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between">
@@ -389,14 +427,22 @@ export function LehengaEditorialVisual({
   accentHex,
   view = 'full',
   name,
+  imageUrl,
   className = 'aspect-[3/4]',
 }: {
   colorHex: string;
   accentHex: string;
   view?: 'full' | 'embroidery' | 'dupatta';
   name: string;
+  imageUrl?: string;
   className?: string;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+  const showCustomImage = view === 'full' && Boolean(imageUrl && imageUrl.trim().length > 0 && !imgFailed);
+
   return (
     <div
       className={`relative w-full overflow-hidden select-none bg-[#F5F0EC] royal-sheen ${className}`}
@@ -413,6 +459,16 @@ export function LehengaEditorialVisual({
         }}
       />
 
+      {showCustomImage ? (
+        <img
+          src={imageUrl}
+          alt={name}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="relative z-10 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+        />
+      ) : (
+        <>
       {view === 'full' && (
         <svg
           viewBox="0 0 360 480"
@@ -572,6 +628,8 @@ export function LehengaEditorialVisual({
           ))}
         </svg>
       )}
+        </>
+      )}
     </div>
   );
 }
@@ -581,14 +639,22 @@ export function CosmeticProductVisual({
   accentHex,
   brand,
   name,
+  imageUrl,
   className = 'aspect-[4/3]',
 }: {
   visualType: ProductVisualType;
   accentHex: string;
   brand: string;
   name: string;
+  imageUrl?: string;
   className?: string;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+  const showCustomImage = Boolean(imageUrl && imageUrl.trim().length > 0 && !imgFailed);
+
   return (
     <div
       className={`relative w-full overflow-hidden select-none royal-sheen ${className}`}
@@ -598,12 +664,27 @@ export function CosmeticProductVisual({
       role="img"
       aria-label={`${brand} ${name}`}
     >
-      <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[#E5DBD3]/75 to-transparent" />
+      {showCustomImage ? (
+        <>
+          <img
+            src={imageUrl}
+            alt={`${brand} ${name}`}
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="relative z-10 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+          />
+          <div className="absolute top-3 left-3 z-20 px-2 py-0.5 rounded bg-white/90 text-[10px] tracking-[0.18em] uppercase text-[#121215] font-medium">
+            {brand}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[#E5DBD3]/75 to-transparent" />
 
-      <svg
-        viewBox="0 0 360 270"
-        className="relative z-10 w-full h-full transition-transform duration-500 ease-out group-hover:scale-105 group-hover:-translate-y-1"
-      >
+          <svg
+            viewBox="0 0 360 270"
+            className="relative z-10 w-full h-full transition-transform duration-500 ease-out group-hover:scale-105 group-hover:-translate-y-1"
+          >
         <ellipse cx="180" cy="222" rx="76" ry="12" fill="#18181B" fillOpacity="0.1" />
 
         {visualType === 'lipstick' && (
@@ -735,6 +816,8 @@ export function CosmeticProductVisual({
       <div className="absolute top-3 left-3.5 text-[10px] tracking-[0.2em] uppercase text-[#6B5F58] font-medium">
         {brand}
       </div>
+        </>
+      )}
     </div>
   );
 }

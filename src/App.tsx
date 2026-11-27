@@ -11,6 +11,7 @@ import { CosmeticsStoreView } from './components/CosmeticsStoreView';
 import { AccountView } from './components/AccountView';
 import { AdminPanelView } from './components/AdminPanelView';
 import { CartDrawer } from './components/CartDrawer';
+import { RequestPriceModal } from './components/RequestPriceModal';
 import { WhatsAppConcierge } from './components/WhatsAppConcierge';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/PWAWidgets';
@@ -55,6 +56,7 @@ function QueensMakeoverShell() {
 
       {!isStandaloneAdmin && <BottomNavigation />}
       {!isStandaloneAdmin && <CartDrawer />}
+      {!isStandaloneAdmin && <RequestPriceModal />}
       {!isStandaloneAdmin && (
         <WhatsAppConcierge isOpen={whatsAppOpen} onToggle={setWhatsAppOpen} />
       )}

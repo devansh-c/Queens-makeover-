@@ -47,7 +47,10 @@ export function AccountView() {
     addToCart,
     setActiveTab,
     navigateToMakeupBooking,
+    studioSettings,
+    openPriceRequest,
   } = useStore();
+  const hidePrices = studioSettings.hidePrices;
 
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [dashTab, setDashTab] = useState<DashboardTab>('appointments');
@@ -896,6 +899,7 @@ export function AccountView() {
                         colorHex={l.colors[0].hex}
                         accentHex={l.colors[0].accentHex}
                         name={l.name}
+                        imageUrl={l.imageUrl}
                         className="aspect-[4/3]"
                       />
                       <div className="p-5 flex-1 flex flex-col">
@@ -904,20 +908,43 @@ export function AccountView() {
                           {l.name}
                         </h3>
                         <p className="mt-2 text-xs text-[#574F4B] tabular-nums">
-                          Rent {formatINR(l.rentalPrice)} · Buy {formatINR(l.purchasePrice)}
+                          {hidePrices ? (
+                            <span className="font-semibold text-[#B88A32]">Price on Request</span>
+                          ) : (
+                            <>Rent {formatINR(l.rentalPrice)} · Buy {formatINR(l.purchasePrice)}</>
+                          )}
                         </p>
                         <div className="mt-4 pt-3 border-t border-[#F0E9E3] flex gap-2">
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.96 }}
-                            onClick={() => {
-                              setActiveTab('lehengas');
-                              window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                            className="royal-sheen flex-1 py-2 text-xs font-medium text-white bg-[#121215] hover:bg-[#BE185D] rounded-md"
-                          >
-                            View Lehenga
-                          </motion.button>
+                          {hidePrices ? (
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.96 }}
+                              onClick={() =>
+                                openPriceRequest({
+                                  itemType: 'lehenga',
+                                  itemId: l.id,
+                                  itemName: l.name,
+                                  itemCategory: `${l.category} Lehenga`,
+                                  itemImageUrl: l.imageUrl,
+                                })
+                              }
+                              className="royal-sheen flex-1 py-2 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] rounded-md"
+                            >
+                              Request for Price
+                            </motion.button>
+                          ) : (
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.96 }}
+                              onClick={() => {
+                                setActiveTab('lehengas');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="royal-sheen flex-1 py-2 text-xs font-medium text-white bg-[#121215] hover:bg-[#BE185D] rounded-md"
+                            >
+                              View Lehenga
+                            </motion.button>
+                          )}
                           <button
                             type="button"
                             onClick={() => toggleWishlist(l.id, l.name)}
@@ -942,6 +969,7 @@ export function AccountView() {
                         accentHex={p.accentHex}
                         brand={p.brand}
                         name={p.name}
+                        imageUrl={p.imageUrl}
                       />
                       <div className="p-5 flex-1 flex flex-col">
                         <p className="text-xs text-[#6B625D]">{p.category}</p>
@@ -949,18 +977,43 @@ export function AccountView() {
                           {p.name}
                         </h3>
                         <p className="mt-2 text-sm font-semibold text-[#121215] tabular-nums">
-                          {formatINR(p.price)}
+                          {hidePrices ? (
+                            <span className="text-xs font-semibold text-[#B88A32]">
+                              Price on Request
+                            </span>
+                          ) : (
+                            formatINR(p.price)
+                          )}
                         </p>
                         <div className="mt-4 pt-3 border-t border-[#F0E9E3] flex gap-2">
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.96 }}
-                            onClick={() => addToCart(p.id)}
-                            className="royal-sheen flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs font-medium text-white bg-[#121215] hover:bg-[#BE185D] rounded-md"
-                          >
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                            <span>Add to Bag</span>
-                          </motion.button>
+                          {hidePrices ? (
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.96 }}
+                              onClick={() =>
+                                openPriceRequest({
+                                  itemType: 'cosmetic',
+                                  itemId: p.id,
+                                  itemName: `${p.brand} ${p.name}`,
+                                  itemCategory: p.category,
+                                  itemImageUrl: p.imageUrl,
+                                })
+                              }
+                              className="royal-sheen flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] rounded-md"
+                            >
+                              <span>Request for Price</span>
+                            </motion.button>
+                          ) : (
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.96 }}
+                              onClick={() => addToCart(p.id)}
+                              className="royal-sheen flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs font-medium text-white bg-[#121215] hover:bg-[#BE185D] rounded-md"
+                            >
+                              <ShoppingBag className="w-3.5 h-3.5" />
+                              <span>Add to Bag</span>
+                            </motion.button>
+                          )}
                           <button
                             type="button"
                             onClick={() => toggleWishlist(p.id, p.name)}

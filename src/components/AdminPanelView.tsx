@@ -4,12 +4,17 @@ import {
   ArrowLeft,
   CalendarHeart,
   Check,
+  Eye,
+  EyeOff,
   Gem,
+  Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
   Lock,
   MessageSquareQuote,
   Package,
+  Pencil,
+  PhoneCall,
   Plus,
   RotateCcw,
   Search,
@@ -41,13 +46,20 @@ import {
   MakeupPackage,
   ProductVisualType,
 } from '../types';
-import { CrownMark } from './BrandVisual';
+import { BrandLogo } from './BrandVisual';
 import { ROYAL_EASE } from './MotionPrimitives';
 import { PWAInstallButton } from './PWAWidgets';
 import { ADMIN_EMAIL, APP_MODE } from '../firebase';
+import {
+  EditableCatalogItem,
+  EditCatalogItemModal,
+  ItemImagePicker,
+  PriceInquiriesSection,
+} from './AdminItemTools';
 
 type AdminSection =
   | 'overview'
+  | 'inquiries'
   | 'appointments'
   | 'packages'
   | 'lehengas'
@@ -61,6 +73,7 @@ const SIDEBAR_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'inquiries', label: 'Price Requests', icon: PhoneCall },
   { id: 'appointments', label: 'Appointments & Slots', icon: CalendarHeart },
   { id: 'packages', label: 'Makeup Packages', icon: Sparkles },
   { id: 'lehengas', label: 'Lehengas & Rentals', icon: Gem },
@@ -91,6 +104,7 @@ export function AdminPanelView() {
     lehengaBookings,
     orders,
     users,
+    priceInquiries,
     updateStudioSettings,
     toggleManualBlockedSlot,
     resetDemoData,
@@ -114,6 +128,7 @@ export function AdminPanelView() {
   } = useStore();
 
   const [section, setSection] = useState<AdminSection>('overview');
+  const [editingItem, setEditingItem] = useState<EditableCatalogItem | null>(null);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
 
@@ -133,6 +148,7 @@ export function AdminPanelView() {
   const [pkgServices, setPkgServices] = useState('Skin Prep, HD Base, Hair Styling, Dupatta Draping');
   const [pkgPalette, setPkgPalette] = useState<MakeupPackage['visualPalette']>('crimson');
   const [pkgFeatured, setPkgFeatured] = useState(false);
+  const [pkgImageUrl, setPkgImageUrl] = useState('');
 
   // Lehenga Tab & Add Form
   const [lehengaSubTab, setLehengaSubTab] = useState<'inventory' | 'bookings'>('inventory');
@@ -147,6 +163,7 @@ export function AdminPanelView() {
   const [lhgColorName, setLhgColorName] = useState('Royal Rose');
   const [lhgColorHex, setLhgColorHex] = useState('#BE185D');
   const [lhgDesc, setLhgDesc] = useState('');
+  const [lhgImageUrl, setLhgImageUrl] = useState('');
 
   // Cosmetics Tab & Add Form
   const [cosmeticSubTab, setCosmeticSubTab] = useState<'inventory' | 'orders'>('inventory');
@@ -160,6 +177,7 @@ export function AdminPanelView() {
   const [prdShade, setPrdShade] = useState('Royal Shade');
   const [prdVisual, setPrdVisual] = useState<ProductVisualType>('lipstick');
   const [prdDesc, setPrdDesc] = useState('');
+  const [prdImageUrl, setPrdImageUrl] = useState('');
 
   // Testimonials Add Form
   const [revName, setRevName] = useState('');
@@ -238,8 +256,8 @@ export function AdminPanelView() {
           className="w-full max-w-md bg-white border border-[#E7DFD8] p-7 sm:p-9 shadow-sm"
         >
           <div className="flex items-center justify-between pb-5 border-b border-[#EFE8E2]">
-            <div className="flex items-center gap-2.5">
-              <CrownMark className="w-5 h-5 text-[#B88A32]" />
+            <div className="flex items-center gap-3">
+              <BrandLogo className="w-9 h-9 rounded-lg shrink-0" />
               <span className="font-serif text-xl font-semibold tracking-wide text-[#121215]">
                 Admin Command Center
               </span>
@@ -340,9 +358,11 @@ export function AdminPanelView() {
         .filter(Boolean),
       visualPalette: pkgPalette,
       featured: pkgFeatured,
+      imageUrl: pkgImageUrl.trim() || undefined,
     });
     setPkgName('');
     setPkgDesc('');
+    setPkgImageUrl('');
     setShowAddPkg(false);
   };
 
@@ -368,9 +388,11 @@ export function AdminPanelView() {
         { id: 'v3', label: 'Dupatta Drape', view: 'dupatta' },
       ],
       featured: true,
+      imageUrl: lhgImageUrl.trim() || undefined,
     });
     setLhgName('');
     setLhgDesc('');
+    setLhgImageUrl('');
     setShowAddLehenga(false);
   };
 
@@ -394,9 +416,11 @@ export function AdminPanelView() {
       accentHex: '#BE185D',
       bestSeller: true,
       inStock: true,
+      imageUrl: prdImageUrl.trim() || undefined,
     });
     setPrdName('');
     setPrdDesc('');
+    setPrdImageUrl('');
     setShowAddProduct(false);
   };
 
@@ -439,8 +463,8 @@ export function AdminPanelView() {
         {/* Enterprise Sidebar (250px on Desktop) */}
         <aside className="lg:w-[256px] shrink-0 bg-[#121215] text-[#EDE5DD] lg:min-h-[calc(100vh-4rem)] border-r border-[#262326]">
           <div className="p-5 border-b border-white/10">
-            <div className="flex items-center gap-2 text-white">
-              <CrownMark className="w-4 h-4 text-[#E8D5AE]" />
+            <div className="flex items-center gap-2.5 text-white">
+              <BrandLogo className="w-8 h-8 rounded-lg shrink-0" />
               <span className="font-serif text-lg font-semibold tracking-wider">
                 ADMIN CONSOLE
               </span>
@@ -454,12 +478,16 @@ export function AdminPanelView() {
             {SIDEBAR_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = section === item.id;
+              const newInquiriesCount =
+                item.id === 'inquiries'
+                  ? priceInquiries.filter((i) => i.status === 'New').length
+                  : 0;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setSection(item.id)}
-                  className={`relative flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 text-left ${
+                  className={`relative flex items-center justify-between gap-2.5 px-3.5 py-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 text-left ${
                     isActive
                       ? 'text-white'
                       : 'text-white/65 hover:text-white hover:bg-white/5'
@@ -472,8 +500,15 @@ export function AdminPanelView() {
                       className="absolute inset-0 bg-[#BE185D] rounded-md"
                     />
                   )}
-                  <Icon className="w-4 h-4 relative z-10 shrink-0" />
-                  <span className="relative z-10">{item.label}</span>
+                  <span className="relative z-10 inline-flex items-center gap-2.5">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                  {newInquiriesCount > 0 && (
+                    <span className="relative z-10 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#B88A32] text-[#121215] tabular-nums">
+                      {newInquiriesCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -588,6 +623,80 @@ export function AdminPanelView() {
                     </p>
                   </div>
 
+                  {/* Customer Price Visibility Switch */}
+                  <div
+                    className={`border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                      studioSettings.hidePrices
+                        ? 'bg-[#FDF2F8] border-[#BE185D]/50'
+                        : 'bg-white border-[#E7DFD8]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <div
+                        className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${
+                          studioSettings.hidePrices
+                            ? 'bg-[#BE185D] text-white'
+                            : 'bg-[#FAF8F6] border border-[#E7DFD8] text-[#121215]'
+                        }`}
+                      >
+                        {studioSettings.hidePrices ? (
+                          <EyeOff className="w-5 h-5" />
+                        ) : (
+                          <Eye className="w-5 h-5" />
+                        )}
+                      </div>
+                      <div>
+                        <h2 className="font-serif text-xl font-semibold text-[#121215]">
+                          {studioSettings.hidePrices
+                            ? 'Prices Hidden — Request for Price Mode Active'
+                            : 'Public Prices Visible on Customer Storefront'}
+                        </h2>
+                        <p className="text-xs text-[#574F4B] mt-0.5 max-w-2xl">
+                          {studioSettings.hidePrices
+                            ? 'Customers cannot see any item rates right now. Every item displays a "Request for Price" button where they submit their phone number & details straight to your Price Requests inbox.'
+                            : 'Turn this ON to hide all prices across Makeup, Lehengas, and Cosmetics and collect customer numbers via "Request for Price".'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      {priceInquiries.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSection('inquiries')}
+                          className="px-3.5 py-2 text-xs font-medium text-[#BE185D] border border-[#FBCFE8] bg-white hover:bg-[#FDF2F8] rounded-md tabular-nums"
+                        >
+                          View Requests ({priceInquiries.length})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={studioSettings.hidePrices}
+                        onClick={() =>
+                          updateStudioSettings({ hidePrices: !studioSettings.hidePrices })
+                        }
+                        className={`inline-flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold rounded-md transition-colors ${
+                          studioSettings.hidePrices
+                            ? 'bg-[#121215] text-white hover:bg-[#9D174D]'
+                            : 'bg-[#BE185D] text-white hover:bg-[#9D174D]'
+                        }`}
+                      >
+                        {studioSettings.hidePrices ? (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Show Rates Again</span>
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>Close / Hide All Rates</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
                   {/* 4-Column KPI Row */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                     <div className="bg-white border border-[#E7DFD8] p-5">
@@ -617,15 +726,19 @@ export function AdminPanelView() {
                         {lehengas.length} couture pieces in vault
                       </p>
                     </div>
-                    <div className="bg-white border border-[#E7DFD8] p-5">
-                      <p className="text-xs text-[#6B625D]">Cosmetics Orders &amp; Users</p>
-                      <p className="mt-2 font-serif text-3xl font-semibold text-[#121215] tabular-nums">
-                        {metrics.ordersCount} / {metrics.customersCount}
+                    <button
+                      type="button"
+                      onClick={() => setSection('inquiries')}
+                      className="text-left bg-white border border-[#E7DFD8] hover:border-[#BE185D] p-5 transition-colors"
+                    >
+                      <p className="text-xs text-[#6B625D]">Price Request Leads</p>
+                      <p className="mt-2 font-serif text-3xl font-semibold text-[#BE185D] tabular-nums">
+                        {priceInquiries.length}
                       </p>
                       <p className="mt-1 text-[11px] text-[#6B625D] tabular-nums">
-                        {cosmeticProducts.length} active SKUs
+                        {priceInquiries.filter((i) => i.status === 'New').length} new awaiting call
                       </p>
-                    </div>
+                    </button>
                   </div>
 
                   {/* Revenue Channel Split & Quick Controls */}
@@ -674,11 +787,13 @@ export function AdminPanelView() {
                       <div className="mt-4 grid grid-cols-2 gap-2.5">
                         <button
                           type="button"
-                          onClick={() => setSection('appointments')}
+                          onClick={() => setSection('inquiries')}
                           className="p-3 text-left border border-[#E7DFD8] hover:border-[#BE185D] rounded-md transition-colors"
                         >
-                          <p className="text-xs font-semibold text-[#121215]">Block Time Slots</p>
-                          <p className="text-[11px] text-[#6B625D] mt-0.5">Manage studio calendar</p>
+                          <p className="text-xs font-semibold text-[#121215]">Price Requests</p>
+                          <p className="text-[11px] text-[#6B625D] mt-0.5">
+                            Call / WhatsApp customer leads
+                          </p>
                         </button>
                         <button
                           type="button"
@@ -718,6 +833,9 @@ export function AdminPanelView() {
                   </div>
                 </motion.div>
               )}
+
+              {/* 1B. CUSTOMER PRICE REQUESTS */}
+              {section === 'inquiries' && <PriceInquiriesSection />}
 
               {/* 2. APPOINTMENTS & LIVE SLOT BLOCKER */}
               {section === 'appointments' && (
@@ -996,7 +1114,14 @@ export function AdminPanelView() {
                         placeholder="Included services (comma separated)"
                         className="sm:col-span-2 px-3 py-2 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md"
                       />
-                      <div className="flex items-center justify-between gap-3">
+                      <div className="sm:col-span-2 lg:col-span-3">
+                        <ItemImagePicker
+                          imageUrl={pkgImageUrl}
+                          onChange={setPkgImageUrl}
+                          label="Package Photo (Shown to Customers)"
+                        />
+                      </div>
+                      <div className="sm:col-span-2 lg:col-span-3 flex items-center justify-between gap-3">
                         <label className="inline-flex items-center gap-2 text-xs text-[#121215]">
                           <input
                             type="checkbox"
@@ -1024,13 +1149,29 @@ export function AdminPanelView() {
                           <th className="py-3 px-4 font-medium">Duration</th>
                           <th className="py-3 px-4 font-medium">Price (INR)</th>
                           <th className="py-3 px-4 font-medium">Homepage</th>
-                          <th className="py-3 px-4 font-medium text-right">Remove</th>
+                          <th className="py-3 px-4 font-medium text-right">Edit / Remove</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#F2EBE5]">
                         {makeupPackages.map((pkg) => (
                           <tr key={pkg.id} className="hover:bg-[#FAF8F6]/70">
-                            <td className="py-3 px-4 font-medium text-[#121215]">{pkg.name}</td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-3">
+                                {pkg.imageUrl ? (
+                                  <img
+                                    src={pkg.imageUrl}
+                                    alt={pkg.name}
+                                    referrerPolicy="no-referrer"
+                                    className="w-10 h-10 rounded-md object-cover border border-[#E7DFD8] shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-md bg-[#FAF8F6] border border-[#E7DFD8] flex items-center justify-center shrink-0">
+                                    <ImageIcon className="w-4 h-4 text-[#C2B7AF]" />
+                                  </div>
+                                )}
+                                <span className="font-medium text-[#121215]">{pkg.name}</span>
+                              </div>
+                            </td>
                             <td className="py-3 px-4 text-[#BE185D]">{pkg.category}</td>
                             <td className="py-3 px-4 tabular-nums">{pkg.duration}</td>
                             <td className="py-3 px-4">
@@ -1060,7 +1201,15 @@ export function AdminPanelView() {
                                 {pkg.featured ? 'Featured' : 'Standard'}
                               </button>
                             </td>
-                            <td className="py-3 px-4 text-right">
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => setEditingItem({ kind: 'makeup', item: pkg })}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 mr-1 text-[11px] font-medium text-[#121215] border border-[#DDD4CC] hover:border-[#BE185D] hover:text-[#BE185D] rounded-md"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>Edit &amp; Photo</span>
+                              </button>
                               <button
                                 type="button"
                                 disabled={makeupPackages.length <= 1}
@@ -1210,6 +1359,13 @@ export function AdminPanelView() {
                             placeholder="Description"
                             className="px-3 py-2 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md"
                           />
+                          <div className="sm:col-span-2 lg:col-span-3">
+                            <ItemImagePicker
+                              imageUrl={lhgImageUrl}
+                              onChange={setLhgImageUrl}
+                              label="Lehenga Photo (Shown to Customers)"
+                            />
+                          </div>
                           <div className="sm:col-span-2 lg:col-span-3 flex justify-end">
                             <button
                               type="submit"
@@ -1230,13 +1386,29 @@ export function AdminPanelView() {
                               <th className="py-3 px-4 font-medium">Rent (3D)</th>
                               <th className="py-3 px-4 font-medium">Buy Price</th>
                               <th className="py-3 px-4 font-medium">Availability</th>
-                              <th className="py-3 px-4 font-medium text-right">Remove</th>
+                              <th className="py-3 px-4 font-medium text-right">Edit / Remove</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#F2EBE5]">
                             {lehengas.map((l) => (
                               <tr key={l.id} className="hover:bg-[#FAF8F6]/70">
-                                <td className="py-3 px-4 font-medium text-[#121215]">{l.name}</td>
+                                <td className="py-3 px-4">
+                                  <div className="flex items-center gap-3">
+                                    {l.imageUrl ? (
+                                      <img
+                                        src={l.imageUrl}
+                                        alt={l.name}
+                                        referrerPolicy="no-referrer"
+                                        className="w-10 h-10 rounded-md object-cover border border-[#E7DFD8] shrink-0"
+                                      />
+                                    ) : (
+                                      <div className="w-10 h-10 rounded-md bg-[#FAF8F6] border border-[#E7DFD8] flex items-center justify-center shrink-0">
+                                        <ImageIcon className="w-4 h-4 text-[#C2B7AF]" />
+                                      </div>
+                                    )}
+                                    <span className="font-medium text-[#121215]">{l.name}</span>
+                                  </div>
+                                </td>
                                 <td className="py-3 px-4 text-[#BE185D]">{l.category}</td>
                                 <td className="py-3 px-4">
                                   <input
@@ -1284,7 +1456,15 @@ export function AdminPanelView() {
                                     <option value="Made to Order">Made to Order</option>
                                   </select>
                                 </td>
-                                <td className="py-3 px-4 text-right">
+                                <td className="py-3 px-4 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingItem({ kind: 'lehenga', item: l })}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 mr-1 text-[11px] font-medium text-[#121215] border border-[#DDD4CC] hover:border-[#BE185D] hover:text-[#BE185D] rounded-md"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    <span>Edit &amp; Photo</span>
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => deleteLehenga(l.id)}
@@ -1511,6 +1691,13 @@ export function AdminPanelView() {
                             placeholder="Product Description"
                             className="sm:col-span-2 lg:col-span-3 px-3 py-2 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md"
                           />
+                          <div className="sm:col-span-2 lg:col-span-4">
+                            <ItemImagePicker
+                              imageUrl={prdImageUrl}
+                              onChange={setPrdImageUrl}
+                              label="Product Photo (Shown to Customers)"
+                            />
+                          </div>
                           <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
                             <button
                               type="submit"
@@ -1531,15 +1718,31 @@ export function AdminPanelView() {
                               <th className="py-3 px-4 font-medium">Price</th>
                               <th className="py-3 px-4 font-medium">Stock</th>
                               <th className="py-3 px-4 font-medium">Best Seller</th>
-                              <th className="py-3 px-4 font-medium text-right">Delete</th>
+                              <th className="py-3 px-4 font-medium text-right">Edit / Remove</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#F2EBE5]">
                             {cosmeticProducts.map((p) => (
                               <tr key={p.id} className="hover:bg-[#FAF8F6]/70">
                                 <td className="py-3 px-4">
-                                  <p className="font-medium text-[#121215]">{p.name}</p>
-                                  <p className="text-[11px] text-[#786E68]">{p.brand}</p>
+                                  <div className="flex items-center gap-3">
+                                    {p.imageUrl ? (
+                                      <img
+                                        src={p.imageUrl}
+                                        alt={p.name}
+                                        referrerPolicy="no-referrer"
+                                        className="w-10 h-10 rounded-md object-cover border border-[#E7DFD8] shrink-0"
+                                      />
+                                    ) : (
+                                      <div className="w-10 h-10 rounded-md bg-[#FAF8F6] border border-[#E7DFD8] flex items-center justify-center shrink-0">
+                                        <ImageIcon className="w-4 h-4 text-[#C2B7AF]" />
+                                      </div>
+                                    )}
+                                    <div>
+                                      <p className="font-medium text-[#121215]">{p.name}</p>
+                                      <p className="text-[11px] text-[#786E68]">{p.brand}</p>
+                                    </div>
+                                  </div>
                                 </td>
                                 <td className="py-3 px-4">{p.category}</td>
                                 <td className="py-3 px-4">
@@ -1584,7 +1787,15 @@ export function AdminPanelView() {
                                     {p.bestSeller ? 'Best Seller' : 'Standard'}
                                   </button>
                                 </td>
-                                <td className="py-3 px-4 text-right">
+                                <td className="py-3 px-4 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingItem({ kind: 'cosmetic', item: p })}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 mr-1 text-[11px] font-medium text-[#121215] border border-[#DDD4CC] hover:border-[#BE185D] hover:text-[#BE185D] rounded-md"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    <span>Edit &amp; Photo</span>
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => deleteCosmeticProduct(p.id)}
@@ -1852,6 +2063,33 @@ export function AdminPanelView() {
                       </div>
                     </div>
 
+                    {/* Hide Prices / Request for Price Toggle */}
+                    <div className="pt-4 border-t border-[#EFE8E2]">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-md bg-[#FAF8F6] border border-[#E7DFD8]">
+                        <div>
+                          <p className="text-xs font-semibold text-[#121215]">
+                            Hide All Customer Prices (Request for Price Mode)
+                          </p>
+                          <p className="text-[11px] text-[#6B625D] mt-0.5">
+                            When enabled, prices are hidden on the customer app and replaced with a
+                            “Request for Price” contact form.
+                          </p>
+                        </div>
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#BE185D] shrink-0 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={settingsForm.hidePrices}
+                            onChange={(e) => {
+                              const next = e.target.checked;
+                              setSettingsForm((s) => ({ ...s, hidePrices: next }));
+                              updateStudioSettings({ hidePrices: next });
+                            }}
+                          />
+                          <span>{settingsForm.hidePrices ? 'Rates Closed (Hidden)' : 'Rates Visible'}</span>
+                        </label>
+                      </div>
+                    </div>
+
                     <div className="pt-4 border-t border-[#EFE8E2] space-y-3">
                       <div className="flex items-center justify-between">
                         <p className="text-xs font-semibold text-[#121215]">
@@ -2062,6 +2300,11 @@ export function AdminPanelView() {
           </div>
         </div>
       </div>
+
+      <EditCatalogItemModal
+        target={editingItem}
+        onClose={() => setEditingItem(null)}
+      />
     </div>
   );
 }

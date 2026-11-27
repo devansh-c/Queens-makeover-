@@ -46,7 +46,10 @@ export function LehengaCatalogView() {
     bookLehenga,
     userLehengaBookings,
     setActiveTab,
+    studioSettings,
+    openPriceRequest,
   } = useStore();
+  const hidePrices = studioSettings.hidePrices;
 
   const [categoryFilter, setCategoryFilter] = useState<'All' | LehengaCategory>('All');
   const [searchTerm, setSearchTerm] = useState('');
@@ -360,6 +363,7 @@ export function LehengaCatalogView() {
                       accentHex={primaryColor.accentHex}
                       view="full"
                       name={lehenga.name}
+                      imageUrl={lehenga.imageUrl}
                       className="aspect-[3/3.4]"
                     />
                   </button>
@@ -413,39 +417,78 @@ export function LehengaCatalogView() {
                     <span className="truncate">Sizes: {lehenga.sizes.slice(0, 4).join(', ')}</span>
                   </div>
 
-                  <div className="mt-5 pt-4 border-t border-[#F0E9E3] grid grid-cols-2 gap-3 tabular-nums">
-                    <div>
-                      <p className="text-[11px] text-[#786E68]">Rent (3 Days)</p>
-                      <p className="text-base font-semibold text-[#BE185D]">
-                        {formatINR(lehenga.rentalPrice)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[#786E68]">Buy Couture</p>
-                      <p className="text-base font-semibold text-[#121215]">
-                        {formatINR(lehenga.purchasePrice)}
-                      </p>
-                    </div>
-                  </div>
+                  {hidePrices ? (
+                    <>
+                      <div className="mt-5 pt-4 border-t border-[#F0E9E3]">
+                        <p className="text-[11px] text-[#786E68]">Rent &amp; Couture Purchase</p>
+                        <p className="text-sm font-semibold text-[#B88A32] mt-0.5">
+                          Price on Request
+                        </p>
+                      </div>
+                      <div className="mt-5 grid grid-cols-2 gap-2.5">
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.96 }}
+                          onClick={() =>
+                            openPriceRequest({
+                              itemType: 'lehenga',
+                              itemId: lehenga.id,
+                              itemName: lehenga.name,
+                              itemCategory: `${lehenga.category} Lehenga`,
+                              itemImageUrl: lehenga.imageUrl,
+                            })
+                          }
+                          className="royal-sheen py-2.5 px-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md"
+                        >
+                          Request for Price
+                        </motion.button>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.96 }}
+                          onClick={() => openLehengaDetail(lehenga, 'rent')}
+                          className="py-2.5 px-3 text-xs font-medium text-[#121215] border border-[#121215] hover:bg-[#121215] hover:text-white transition-colors rounded-md"
+                        >
+                          View Details
+                        </motion.button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="mt-5 pt-4 border-t border-[#F0E9E3] grid grid-cols-2 gap-3 tabular-nums">
+                        <div>
+                          <p className="text-[11px] text-[#786E68]">Rent (3 Days)</p>
+                          <p className="text-base font-semibold text-[#BE185D]">
+                            {formatINR(lehenga.rentalPrice)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-[#786E68]">Buy Couture</p>
+                          <p className="text-base font-semibold text-[#121215]">
+                            {formatINR(lehenga.purchasePrice)}
+                          </p>
+                        </div>
+                      </div>
 
-                  <div className="mt-5 grid grid-cols-2 gap-2.5">
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.96 }}
-                      onClick={() => openLehengaDetail(lehenga, 'rent')}
-                      className="royal-sheen py-2.5 px-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md"
-                    >
-                      Rent Lehenga
-                    </motion.button>
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.96 }}
-                      onClick={() => openLehengaDetail(lehenga, 'buy')}
-                      className="py-2.5 px-3 text-xs font-medium text-[#121215] border border-[#121215] hover:bg-[#121215] hover:text-white transition-colors rounded-md"
-                    >
-                      Buy Lehenga
-                    </motion.button>
-                  </div>
+                      <div className="mt-5 grid grid-cols-2 gap-2.5">
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.96 }}
+                          onClick={() => openLehengaDetail(lehenga, 'rent')}
+                          className="royal-sheen py-2.5 px-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md"
+                        >
+                          Rent Lehenga
+                        </motion.button>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.96 }}
+                          onClick={() => openLehengaDetail(lehenga, 'buy')}
+                          className="py-2.5 px-3 text-xs font-medium text-[#121215] border border-[#121215] hover:bg-[#121215] hover:text-white transition-colors rounded-md"
+                        >
+                          Buy Lehenga
+                        </motion.button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </motion.article>
             );
@@ -591,6 +634,7 @@ export function LehengaCatalogView() {
                                   accentHex={colorOpt.accentHex}
                                   view={slide.view}
                                   name={activeLehenga.name}
+                                  imageUrl={activeLehenga.imageUrl}
                                   className="aspect-[3/4]"
                                 />
                               </motion.div>
@@ -616,6 +660,7 @@ export function LehengaCatalogView() {
                                   accentHex={colorOpt.accentHex}
                                   view={g.view}
                                   name={g.label}
+                                  imageUrl={activeLehenga.imageUrl}
                                   className="aspect-[4/4]"
                                 />
                                 <p className="px-2 py-1 text-[10px] font-medium text-[#121215] bg-white truncate">
@@ -677,8 +722,18 @@ export function LehengaCatalogView() {
                     <div className="mt-5 grid grid-cols-2 gap-1 p-1 bg-[#F2ECE7] rounded-lg">
                       {(
                         [
-                          ['rent', `Rent Lehenga · ${formatINR(activeLehenga.rentalPrice)}`],
-                          ['buy', `Buy Couture · ${formatINR(activeLehenga.purchasePrice)}`],
+                          [
+                            'rent',
+                            hidePrices
+                              ? 'Rent Lehenga'
+                              : `Rent Lehenga · ${formatINR(activeLehenga.rentalPrice)}`,
+                          ],
+                          [
+                            'buy',
+                            hidePrices
+                              ? 'Buy Couture'
+                              : `Buy Couture · ${formatINR(activeLehenga.purchasePrice)}`,
+                          ],
                         ] as const
                       ).map(([mode, label]) => {
                         const isActive = bookingMode === mode;
@@ -819,12 +874,18 @@ export function LehengaCatalogView() {
 
                         {bookingMode === 'rent' && (
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                            <span className="text-[11px] text-[#6B625D]">
-                              Includes refundable security deposit of{' '}
-                              <strong className="text-[#121215] tabular-nums">
-                                {formatINR(activeLehenga.securityDeposit)}
-                              </strong>
-                            </span>
+                            {hidePrices ? (
+                              <span className="text-[11px] text-[#6B625D]">
+                                Check live availability for your event dates
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-[#6B625D]">
+                                Includes refundable security deposit of{' '}
+                                <strong className="text-[#121215] tabular-nums">
+                                  {formatINR(activeLehenga.securityDeposit)}
+                                </strong>
+                              </span>
+                            )}
                             <motion.button
                               type="button"
                               whileTap={{ scale: 0.95 }}
@@ -859,90 +920,129 @@ export function LehengaCatalogView() {
                         </AnimatePresence>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <input
-                          type="text"
-                          required
-                          value={customerName}
-                          onChange={(e) => setCustomerName(e.target.value)}
-                          placeholder="Full Name *"
-                          className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                        />
-                        <input
-                          type="tel"
-                          required
-                          value={customerPhone}
-                          onChange={(e) => setCustomerPhone(e.target.value)}
-                          placeholder="10-digit Mobile Number *"
-                          className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md tabular-nums focus:outline-none focus:border-[#BE185D]"
-                        />
-                        <input
-                          type="email"
-                          required
-                          value={customerEmail}
-                          onChange={(e) => setCustomerEmail(e.target.value)}
-                          placeholder="Email Address *"
-                          className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                        />
-                        <select
-                          value={paymentMethod}
-                          onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                          className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                        >
-                          {PAYMENT_METHODS.map((m) => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <input
-                        type="text"
-                        required
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        placeholder="Delivery / Studio Trial Address *"
-                        className="w-full px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                      />
-
-                      {formError && (
-                        <motion.p
-                          role="alert"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1, x: [0, -4, 4, -2, 0] }}
-                          className="text-xs text-[#9D174D] bg-[#FDF2F8] border border-[#FBCFE8] px-3 py-2 rounded-md"
-                        >
-                          {formError}
-                        </motion.p>
-                      )}
-
-                      <div className="pt-3 border-t border-[#EFE8E2] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                          <p className="text-[11px] text-[#786E68]">
-                            {bookingMode === 'rent'
-                              ? `Rental (${rentalDays} days) + Refundable Deposit`
-                              : 'Couture Purchase Total (Free Custom Tailoring)'}
-                          </p>
-                          <motion.p
-                            key={computedTotal}
-                            initial={{ scale: 1.1, color: '#BE185D' }}
-                            animate={{ scale: 1, color: '#121215' }}
-                            className="text-xl font-semibold tabular-nums"
+                      {hidePrices ? (
+                        <div className="pt-3 border-t border-[#EFE8E2] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div>
+                            <p className="text-[11px] text-[#786E68]">
+                              {bookingMode === 'rent'
+                                ? `Rental Inquiry (${rentalDays} days · Size ${selectedSize})`
+                                : `Couture Purchase Inquiry (Size ${selectedSize})`}
+                            </p>
+                            <p className="text-base font-semibold text-[#B88A32]">
+                              Price on Request
+                            </p>
+                          </div>
+                          <motion.button
+                            type="button"
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.96 }}
+                            onClick={() => {
+                              const target = activeLehenga;
+                              const colorName =
+                                target.colors[selectedColorIdx]?.name ?? target.colors[0]?.name ?? '';
+                              setActiveLehenga(null);
+                              openPriceRequest({
+                                itemType: 'lehenga',
+                                itemId: target.id,
+                                itemName: `${target.name} (${bookingMode === 'rent' ? `Rent ${rentalDays}d` : 'Buy'}, Size ${selectedSize}${colorName ? `, ${colorName}` : ''})`,
+                                itemCategory: `${target.category} Lehenga`,
+                                itemImageUrl: target.imageUrl,
+                              });
+                            }}
+                            className="royal-sheen inline-flex items-center justify-center gap-2 px-6 py-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md whitespace-nowrap"
                           >
-                            {formatINR(computedTotal)}
-                          </motion.p>
+                            <ShieldCheck className="w-4 h-4" />
+                            <span>Request for Price</span>
+                          </motion.button>
                         </div>
-                        <motion.button
-                          type="submit"
-                          whileHover={{ scale: 1.02 }}
-                          whileTap={{ scale: 0.96 }}
-                          className="royal-sheen inline-flex items-center justify-center gap-2 px-6 py-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md whitespace-nowrap"
-                        >
-                          <ShieldCheck className="w-4 h-4" />
-                          <span>{bookingMode === 'rent' ? 'Book Now' : 'Confirm Purchase'}</span>
-                        </motion.button>
-                      </div>
+                      ) : (
+                        <>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <input
+                              type="text"
+                              required
+                              value={customerName}
+                              onChange={(e) => setCustomerName(e.target.value)}
+                              placeholder="Full Name *"
+                              className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                            />
+                            <input
+                              type="tel"
+                              required
+                              value={customerPhone}
+                              onChange={(e) => setCustomerPhone(e.target.value)}
+                              placeholder="10-digit Mobile Number *"
+                              className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md tabular-nums focus:outline-none focus:border-[#BE185D]"
+                            />
+                            <input
+                              type="email"
+                              required
+                              value={customerEmail}
+                              onChange={(e) => setCustomerEmail(e.target.value)}
+                              placeholder="Email Address *"
+                              className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                            />
+                            <select
+                              value={paymentMethod}
+                              onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                              className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                            >
+                              {PAYMENT_METHODS.map((m) => (
+                                <option key={m} value={m}>
+                                  {m}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <input
+                            type="text"
+                            required
+                            value={address}
+                            onChange={(e) => setAddress(e.target.value)}
+                            placeholder="Delivery / Studio Trial Address *"
+                            className="w-full px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                          />
+
+                          {formError && (
+                            <motion.p
+                              role="alert"
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1, x: [0, -4, 4, -2, 0] }}
+                              className="text-xs text-[#9D174D] bg-[#FDF2F8] border border-[#FBCFE8] px-3 py-2 rounded-md"
+                            >
+                              {formError}
+                            </motion.p>
+                          )}
+
+                          <div className="pt-3 border-t border-[#EFE8E2] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                              <p className="text-[11px] text-[#786E68]">
+                                {bookingMode === 'rent'
+                                  ? `Rental (${rentalDays} days) + Refundable Deposit`
+                                  : 'Couture Purchase Total (Free Custom Tailoring)'}
+                              </p>
+                              <motion.p
+                                key={computedTotal}
+                                initial={{ scale: 1.1, color: '#BE185D' }}
+                                animate={{ scale: 1, color: '#121215' }}
+                                className="text-xl font-semibold tabular-nums"
+                              >
+                                {formatINR(computedTotal)}
+                              </motion.p>
+                            </div>
+                            <motion.button
+                              type="submit"
+                              whileHover={{ scale: 1.02 }}
+                              whileTap={{ scale: 0.96 }}
+                              className="royal-sheen inline-flex items-center justify-center gap-2 px-6 py-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md whitespace-nowrap"
+                            >
+                              <ShieldCheck className="w-4 h-4" />
+                              <span>{bookingMode === 'rent' ? 'Book Now' : 'Confirm Purchase'}</span>
+                            </motion.button>
+                          </div>
+                        </>
+                      )}
                     </form>
                   </div>
                 </div>

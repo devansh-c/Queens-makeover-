@@ -49,7 +49,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'brandName', 'tagline', 'promoEnabled', 'promoLabel', 'promoMessage',
           'promoCode', 'promoDiscountPercent', 'freeShippingThreshold',
-          'whatsappPhone', 'studioAddress', 'studioHours', 'updatedAt'
+          'whatsappPhone', 'studioAddress', 'studioHours', 'hidePrices', 'updatedAt'
         ]) &&
         data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
         data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 140 &&
@@ -62,6 +62,7 @@ service cloud.firestore {
         data.whatsappPhone is string && data.whatsappPhone.size() <= 20 &&
         data.studioAddress is string && data.studioAddress.size() <= 240 &&
         data.studioHours is string && data.studioHours.size() <= 80 &&
+        (!('hidePrices' in data) || data.hidePrices is bool) &&
         data.updatedAt is timestamp;
     }
 
@@ -72,7 +73,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'name', 'category', 'description', 'price', 'duration',
-          'includedServices', 'visualPalette', 'featured', 'venueSupport'
+          'includedServices', 'visualPalette', 'featured', 'venueSupport', 'imageUrl'
         ]) &&
         data.id is string && data.id == packageId && isValidId(data.id) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
@@ -87,7 +88,8 @@ service cloud.firestore {
         (data.includedServices.size() == 0 || data.includedServices[0] is string) &&
         data.visualPalette in ['crimson', 'rose', 'champagne', 'blush', 'onyx', 'gold', 'marigold', 'emerald'] &&
         (!('featured' in data) || data.featured is bool) &&
-        data.venueSupport is string && data.venueSupport.size() <= 80;
+        data.venueSupport is string && data.venueSupport.size() <= 80 &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000));
     }
 
     function isValidLehenga(data, lehengaId) {
@@ -99,7 +101,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'name', 'category', 'description', 'fabric', 'embroidery',
           'sizes', 'colors', 'rentalPrice', 'extraDayPrice', 'purchasePrice',
-          'securityDeposit', 'availabilityStatus', 'gallery', 'featured'
+          'securityDeposit', 'availabilityStatus', 'gallery', 'featured', 'imageUrl'
         ]) &&
         data.id is string && data.id == lehengaId && isValidId(data.id) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
@@ -115,7 +117,8 @@ service cloud.firestore {
         data.securityDeposit is number && data.securityDeposit >= 0 && data.securityDeposit <= 200000 &&
         data.availabilityStatus in ['Available', 'Limited Dates', 'Made to Order'] &&
         data.gallery is list && data.gallery.size() >= 1 && data.gallery.size() <= 10 && data.gallery[0] is map &&
-        (!('featured' in data) || data.featured is bool);
+        (!('featured' in data) || data.featured is bool) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000));
     }
 
     function isValidCosmeticProduct(data, productId) {
@@ -127,7 +130,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'name', 'brand', 'category', 'description', 'price', 'mrp',
           'rating', 'reviewCount', 'volume', 'shadeOrNote', 'visualType',
-          'accentHex', 'bestSeller', 'inStock'
+          'accentHex', 'bestSeller', 'inStock', 'imageUrl'
         ]) &&
         data.id is string && data.id == productId && isValidId(data.id) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
@@ -146,7 +149,8 @@ service cloud.firestore {
         data.visualType in ['lipstick', 'foundation', 'kajal', 'serum', 'facewash', 'moisturizer', 'palette', 'brushes'] &&
         data.accentHex is string && data.accentHex.size() >= 4 && data.accentHex.size() <= 16 &&
         (!('bestSeller' in data) || data.bestSeller is bool) &&
-        data.inStock is bool;
+        data.inStock is bool &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000));
     }
 
     function isValidTestimonial(data, testimonialId) {
@@ -293,6 +297,34 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidPriceInquiry(data, inquiryId) {
+      return data.keys().hasAll([
+          'inquiryId', 'itemType', 'itemId', 'itemName', 'itemCategory',
+          'customerName', 'customerPhone', 'customerEmail', 'eventDate',
+          'notes', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inquiryId', 'itemType', 'itemId', 'itemName', 'itemCategory', 'itemImageUrl',
+          'customerName', 'customerPhone', 'customerEmail', 'eventDate',
+          'notes', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.inquiryId is string && data.inquiryId == inquiryId && isValidId(data.inquiryId) &&
+        data.itemType in ['makeup', 'lehenga', 'cosmetic', 'general'] &&
+        data.itemId is string && data.itemId.size() <= 128 &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 140 &&
+        data.itemCategory is string && data.itemCategory.size() <= 80 &&
+        (!('itemImageUrl' in data) || (data.itemImageUrl is string && data.itemImageUrl.size() <= 350000)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 20 &&
+        data.customerEmail is string && data.customerEmail.size() <= 160 &&
+        data.eventDate is string && data.eventDate.size() <= 20 &&
+        data.notes is string && data.notes.size() <= 600 &&
+        data.status in ['New', 'Contacted', 'Quoted', 'Closed'] &&
+        data.adminNote is string && data.adminNote.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. Public Catalog & Storefront Configuration Collections
     match /studioSettings/{settingId} {
       allow get: if isValidId(settingId);
@@ -431,6 +463,21 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update: if isAdmin() && isValidId(adminUid) && isValidAdminGrant(incoming(), adminUid) && incoming().createdAt == request.time;
       allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // 11. Customer Price Request Leads (Write-Only Inquiry Drop Box + Admin-Only Read/Manage)
+    match /priceInquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId) && isValidPriceInquiry(incoming(), inquiryId) &&
+        incoming().status == 'New' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(inquiryId) && isValidPriceInquiry(incoming(), inquiryId) &&
+        incoming().inquiryId == existing().inquiryId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(inquiryId);
     }
   }
 }
