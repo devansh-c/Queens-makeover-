@@ -40,6 +40,16 @@ const RequestPriceModal = lazy(() =>
 const WhatsAppConcierge = lazy(() =>
   import('./components/WhatsAppConcierge').then((m) => ({ default: m.WhatsAppConcierge }))
 );
+const ForegroundPushBanner = lazy(() =>
+  import('./components/CustomerNotificationCenter').then((m) => ({
+    default: m.ForegroundPushBanner,
+  }))
+);
+const CustomerNotificationDrawer = lazy(() =>
+  import('./components/CustomerNotificationCenter').then((m) => ({
+    default: m.CustomerNotificationDrawer,
+  }))
+);
 
 function ViewFallback() {
   return (
@@ -104,6 +114,8 @@ function QueensMakeoverShell() {
           {!isAdminScreen && <BottomNavigation />}
           {!isAdminScreen && (
             <Suspense fallback={null}>
+              <ForegroundPushBanner />
+              <CustomerNotificationDrawer />
               {cartOpen && <CartDrawer />}
               {priceRequestTarget && <RequestPriceModal />}
               <WhatsAppConcierge isOpen={whatsAppOpen} onToggle={setWhatsAppOpen} />

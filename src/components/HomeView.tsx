@@ -31,6 +31,7 @@ import {
   StaggerGrid,
   StaggerItem,
 } from './MotionPrimitives';
+import { NotificationOptInStrip } from './CustomerNotificationCenter';
 
 export function HomeView({ onOpenWhatsApp }: { onOpenWhatsApp: () => void }) {
   const {
@@ -250,6 +251,8 @@ export function HomeView({ onOpenWhatsApp }: { onOpenWhatsApp: () => void }) {
           </motion.button>
         </div>
       </section>
+
+      <NotificationOptInStrip />
 
       {/* Section 1: Popular Makeup Packages */}
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-10">

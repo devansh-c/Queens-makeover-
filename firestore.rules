@@ -49,7 +49,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'brandName', 'tagline', 'promoEnabled', 'promoLabel', 'promoMessage',
           'promoCode', 'promoDiscountPercent', 'freeShippingThreshold',
-          'whatsappPhone', 'studioAddress', 'studioHours', 'hidePrices', 'updatedAt'
+          'whatsappPhone', 'studioAddress', 'studioHours', 'hidePrices', 'fcmVapidKey', 'updatedAt'
         ]) &&
         data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
         data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 140 &&
@@ -63,6 +63,7 @@ service cloud.firestore {
         data.studioAddress is string && data.studioAddress.size() <= 240 &&
         data.studioHours is string && data.studioHours.size() <= 80 &&
         (!('hidePrices' in data) || data.hidePrices is bool) &&
+        (!('fcmVapidKey' in data) || (data.fcmVapidKey is string && data.fcmVapidKey.size() <= 220)) &&
         data.updatedAt is timestamp;
     }
 
@@ -344,6 +345,59 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidFcmToken(data, deviceId) {
+      return data.keys().hasAll([
+          'deviceId', 'token', 'hasFcmToken', 'permissionState', 'platform',
+          'appointmentReminders', 'exclusiveOffers', 'customerName', 'customerPhone',
+          'userId', 'recipientHash', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'deviceId', 'token', 'hasFcmToken', 'permissionState', 'platform',
+          'appointmentReminders', 'exclusiveOffers', 'customerName', 'customerPhone',
+          'userId', 'recipientHash', 'createdAt', 'updatedAt'
+        ]) &&
+        data.deviceId is string && data.deviceId == deviceId && isValidId(data.deviceId) &&
+        data.token is string && data.token.size() <= 4096 &&
+        data.hasFcmToken is bool &&
+        data.permissionState in ['granted', 'default', 'denied'] &&
+        data.platform in ['web', 'pwa', 'android', 'ios'] &&
+        data.appointmentReminders is bool &&
+        data.exclusiveOffers is bool &&
+        data.customerName is string && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() <= 20 &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.recipientHash is string && data.recipientHash.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPushNotification(data, notificationId) {
+      return data.keys().hasAll([
+          'id', 'type', 'title', 'body', 'promoCode', 'targetTab', 'audience',
+          'recipientHash', 'recipientLabel', 'appointmentId', 'appointmentDate',
+          'appointmentTime', 'recipientCount', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'type', 'title', 'body', 'promoCode', 'targetTab', 'audience',
+          'recipientHash', 'recipientLabel', 'appointmentId', 'appointmentDate',
+          'appointmentTime', 'recipientCount', 'createdAt'
+        ]) &&
+        data.id is string && data.id == notificationId && isValidId(data.id) &&
+        data.type in ['appointment_reminder', 'exclusive_offer', 'studio_update'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+        data.promoCode is string && data.promoCode.size() <= 32 &&
+        data.targetTab in ['home', 'makeup', 'lehengas', 'cosmetics', 'account'] &&
+        data.audience in ['all_customers', 'specific_customer'] &&
+        data.recipientHash is string && data.recipientHash.size() <= 128 &&
+        data.recipientLabel is string && data.recipientLabel.size() <= 80 &&
+        data.appointmentId is string && data.appointmentId.size() <= 64 &&
+        data.appointmentDate is string && data.appointmentDate.size() <= 20 &&
+        data.appointmentTime is string && data.appointmentTime.size() <= 24 &&
+        data.recipientCount is number && data.recipientCount >= 0 && data.recipientCount <= 1000000 &&
+        data.createdAt is timestamp;
+    }
+
     // 4. Public Catalog & Storefront Configuration Collections
     match /studioSettings/{settingId} {
       allow get: if isValidId(settingId);
@@ -511,6 +565,44 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(customerId);
+    }
+
+    // 13. FCM Customer Device Tokens (Write-Only Device Registration + Strict Admin-Only Read/Manage)
+    match /fcmTokens/{deviceId} {
+      allow get: if isValidId(deviceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(deviceId) && isValidFcmToken(incoming(), deviceId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(deviceId) && isValidFcmToken(incoming(), deviceId) &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isVerified() &&
+            existing().userId == request.auth.uid &&
+            incoming().userId == existing().userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'token', 'hasFcmToken', 'permissionState', 'platform',
+              'appointmentReminders', 'exclusiveOffers', 'customerName',
+              'customerPhone', 'recipientHash', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(deviceId);
+    }
+
+    // 14. Non-PII Push Notifications & Exclusive Offers Feed (Admin-Only Write, Public Safe Read)
+    match /pushNotifications/{notificationId} {
+      allow get: if isValidId(notificationId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(notificationId) && isValidPushNotification(incoming(), notificationId) &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(notificationId) && isValidPushNotification(incoming(), notificationId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(notificationId);
     }
   }
 }

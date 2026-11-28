@@ -15,8 +15,8 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: isAdminBuild
-          ? ['admin-192x192.png', 'admin-apple-touch-icon.png', 'admin-icon.svg']
-          : ['pwa-192x192.png', 'apple-touch-icon.png', 'icon.svg'],
+          ? ['admin-192x192.png', 'admin-apple-touch-icon.png', 'admin-icon.svg', 'firebase-messaging-sw.js']
+          : ['pwa-192x192.png', 'apple-touch-icon.png', 'icon.svg', 'firebase-messaging-sw.js'],
         manifest: isAdminBuild
           ? {
               id: '/admin',
@@ -85,7 +85,8 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}', 'pwa-192x192.png', 'admin-192x192.png'],
-          globIgnores: ['**/assets/aistudio/**', '**/queens-logo.png'],
+          globIgnores: ['**/assets/aistudio/**', '**/queens-logo.png', '**/firebase-messaging-sw.js'],
+          navigateFallbackDenylist: [/^\/firebase-messaging-sw\.js$/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

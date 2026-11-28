@@ -77,32 +77,7 @@ jobs:
           npx cap sync android
 
       - name: Configure Play Store Target SDK 35 & Version Code
-        run: |
-          node -e '
-            const fs = require("fs");
-            const varsPath = "android/variables.gradle";
-            let vars = fs.readFileSync(varsPath, "utf8");
-            vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, "compileSdkVersion = 35");
-            vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, "targetSdkVersion = 35");
-            fs.writeFileSync(varsPath, vars);
-
-            const buildPath = "android/app/build.gradle";
-            let gradle = fs.readFileSync(buildPath, "utf8");
-            const runNum = Number(process.env.GITHUB_RUN_NUMBER || "1");
-            const versionCode = 100 + runNum;
-            const versionName = "1.0." + runNum;
-            gradle = gradle.replace(/versionCode\s+\d+/, "versionCode " + versionCode);
-            gradle = gradle.replace(/versionName\s+"[^"]+"/, "versionName \"" + versionName + "\"");
-            fs.writeFileSync(buildPath, gradle);
-
-            const propsPath = "android/gradle.properties";
-            let props = fs.existsSync(propsPath) ? fs.readFileSync(propsPath, "utf8") : "";
-            if (!props.includes("android.suppressUnsupportedCompileSdk")) {
-              props += "\nandroid.suppressUnsupportedCompileSdk=35\n";
-              fs.writeFileSync(propsPath, props);
-            }
-            console.log("Configured SDK 35, versionCode=" + versionCode + ", versionName=" + versionName);
-          '
+        run: node scripts/configure-android-release.mjs sdk
 
       - name: Configure Release Upload Keystore (when GitHub Secrets are set)
         if: matrix.buildAab
@@ -114,27 +89,7 @@ jobs:
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-            node -e '
-              const fs = require("fs");
-              const buildPath = "android/app/build.gradle";
-              let gradle = fs.readFileSync(buildPath, "utf8");
-              const signingBlock = `    signingConfigs {
-        release {
-            storeFile file("upload-keystore.jks")
-            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            keyAlias System.getenv("ANDROID_KEY_ALIAS")
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-        }
-    }`;
-              const replaced = gradle.replace(
-                /buildTypes\s*\{\s*release\s*\{/,
-                signingBlock + "\n    buildTypes {\n        release {\n            signingConfig signingConfigs.release"
-              );
-              if (replaced === gradle) {
-                throw new Error("Could not locate buildTypes { release { } block in android/app/build.gradle");
-              }
-              fs.writeFileSync(buildPath, replaced);
-            '
+            node scripts/configure-android-release.mjs signing
             echo "HAS_SIGNING=true" >> "$GITHUB_ENV"
             echo "Release upload keystore configured for Play Store AAB signing."
           else

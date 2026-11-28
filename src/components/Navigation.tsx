@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import {
+  Bell,
   CalendarHeart,
   Gem,
   Home,
@@ -35,6 +36,8 @@ export function TopHeader() {
     currentUser,
     studioSettings,
     openPriceRequest,
+    unreadNotificationCount,
+    setNotificationsDrawerOpen,
   } = useStore();
 
   const handleNav = (tab: AppTab) => {
@@ -96,8 +99,24 @@ export function TopHeader() {
           })}
         </nav>
 
-        {/* Zone 3: Single Primary Action */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: Notification Bell + Primary Action */}
+        <div className="flex items-center gap-2 shrink-0">
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={() => setNotificationsDrawerOpen(true)}
+            aria-label={`Open notifications${unreadNotificationCount > 0 ? ` (${unreadNotificationCount} unread)` : ''}`}
+            className="relative inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[#F3DCE6] bg-[#FFF9FB] hover:bg-[#FFF1F6] text-[#3B0A2A] hover:text-[#BE185D] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E68]"
+          >
+            <Bell className="w-4 h-4" />
+            {unreadNotificationCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#BE185D] text-white text-[10px] font-bold flex items-center justify-center shadow-xs tabular-nums">
+                {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
+              </span>
+            )}
+          </motion.button>
+
           {studioSettings.hidePrices ? (
             <motion.button
               type="button"

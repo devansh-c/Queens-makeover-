@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
+  BellRing,
   CalendarDays,
   CalendarHeart,
   Check,
@@ -62,9 +63,11 @@ import {
   PriceInquiriesSection,
 } from './AdminItemTools';
 import { AdminLehengaCalendar } from './AdminLehengaCalendar';
+import { AdminNotificationsSection } from './AdminNotificationsSection';
 
 type AdminSection =
   | 'overview'
+  | 'notifications'
   | 'calendar'
   | 'inquiries'
   | 'appointments'
@@ -80,6 +83,7 @@ const SIDEBAR_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'notifications', label: 'Push & Offers (FCM)', icon: BellRing },
   { id: 'calendar', label: 'Lehenga Calendar', icon: CalendarDays },
   { id: 'inquiries', label: 'Price Requests', icon: PhoneCall },
   { id: 'appointments', label: 'Appointments & Slots', icon: CalendarHeart },
@@ -796,6 +800,19 @@ export function AdminPanelView() {
           {/* Section Viewport */}
           <div className="p-5 sm:p-8">
             <AnimatePresence mode="wait">
+              {/* 0. PUSH NOTIFICATIONS & OFFERS (FCM) */}
+              {section === 'notifications' && (
+                <motion.div
+                  key="adm-notifications"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.24, ease: ROYAL_EASE }}
+                >
+                  <AdminNotificationsSection />
+                </motion.div>
+              )}
+
               {/* 1. OVERVIEW */}
               {section === 'overview' && (
                 <motion.div

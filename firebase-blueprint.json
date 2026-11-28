@@ -17,6 +17,7 @@
         "studioAddress": { "type": "string", "maxLength": 240 },
         "studioHours": { "type": "string", "maxLength": 80 },
         "hidePrices": { "type": "boolean" },
+        "fcmVapidKey": { "type": "string", "maxLength": 220 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["brandName", "tagline", "promoEnabled", "promoCode", "promoDiscountPercent", "freeShippingThreshold", "whatsappPhone", "studioAddress", "studioHours"]
@@ -264,6 +265,49 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "name", "phone", "email", "address", "authMethod", "createdAt", "updatedAt"]
+    },
+    "FcmDeviceToken": {
+      "title": "FcmDeviceToken",
+      "description": "Customer device FCM push registration token and notification preference record (admin-only readable for PII protection).",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "token": { "type": "string", "maxLength": 4096 },
+        "hasFcmToken": { "type": "boolean" },
+        "permissionState": { "type": "string", "enum": ["granted", "default", "denied"] },
+        "platform": { "type": "string", "enum": ["web", "pwa", "android", "ios"] },
+        "appointmentReminders": { "type": "boolean" },
+        "exclusiveOffers": { "type": "boolean" },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 20 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "recipientHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceId", "token", "hasFcmToken", "permissionState", "platform", "appointmentReminders", "exclusiveOffers", "customerName", "customerPhone", "userId", "recipientHash", "createdAt", "updatedAt"]
+    },
+    "PushNotificationCampaign": {
+      "title": "PushNotificationCampaign",
+      "description": "Non-PII appointment reminder or exclusive offer notification published by studio admin to customer devices.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["appointment_reminder", "exclusive_offer", "studio_update"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "promoCode": { "type": "string", "maxLength": 32 },
+        "targetTab": { "type": "string", "enum": ["home", "makeup", "lehengas", "cosmetics", "account"] },
+        "audience": { "type": "string", "enum": ["all_customers", "specific_customer"] },
+        "recipientHash": { "type": "string", "maxLength": 128 },
+        "recipientLabel": { "type": "string", "maxLength": 80 },
+        "appointmentId": { "type": "string", "maxLength": 64 },
+        "appointmentDate": { "type": "string", "maxLength": 20 },
+        "appointmentTime": { "type": "string", "maxLength": 24 },
+        "recipientCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "title", "body", "promoCode", "targetTab", "audience", "recipientHash", "recipientLabel", "appointmentId", "appointmentDate", "appointmentTime", "recipientCount", "createdAt"]
     }
   },
   "firestore": {
@@ -318,6 +362,14 @@
     "/customerRegistrations/{customerId}": {
       "schema": { "$ref": "#/entities/CustomerRegistration" },
       "description": "Write-only customer registration directory readable and manageable strictly by verified admins."
+    },
+    "/fcmTokens/{deviceId}": {
+      "schema": { "$ref": "#/entities/FcmDeviceToken" },
+      "description": "Customer FCM device tokens and notification preferences; write-only opt-in for devices and strict admin-only read/manage."
+    },
+    "/pushNotifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/PushNotificationCampaign" },
+      "description": "Non-PII studio offer broadcasts and hashed-recipient appointment reminders published by verified admins."
     }
   }
 }

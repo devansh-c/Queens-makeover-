@@ -210,6 +210,7 @@ export interface StudioSettings {
   studioAddress: string;
   studioHours: string;
   hidePrices: boolean;
+  fcmVapidKey?: string;
 }
 
 export type PriceInquiryItemType = 'makeup' | 'lehenga' | 'cosmetic' | 'general';
@@ -236,5 +237,46 @@ export interface PriceInquiry {
   notes: string;
   status: 'New' | 'Contacted' | 'Quoted' | 'Closed';
   adminNote: string;
+  createdAt: string;
+}
+
+export type PushNotificationType = 'appointment_reminder' | 'exclusive_offer' | 'studio_update';
+
+export interface NotificationPreferences {
+  enabled: boolean;
+  appointmentReminders: boolean;
+  exclusiveOffers: boolean;
+}
+
+export interface FcmDeviceToken {
+  deviceId: string;
+  token: string;
+  hasFcmToken: boolean;
+  permissionState: 'granted' | 'default' | 'denied';
+  platform: 'web' | 'pwa' | 'android' | 'ios';
+  appointmentReminders: boolean;
+  exclusiveOffers: boolean;
+  customerName: string;
+  customerPhone: string;
+  userId: string;
+  recipientHash: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PushNotificationCampaign {
+  id: string;
+  type: PushNotificationType;
+  title: string;
+  body: string;
+  promoCode: string;
+  targetTab: 'home' | 'makeup' | 'lehengas' | 'cosmetics' | 'account';
+  audience: 'all_customers' | 'specific_customer';
+  recipientHash: string;
+  recipientLabel: string;
+  appointmentId: string;
+  appointmentDate: string;
+  appointmentTime: string;
+  recipientCount: number;
   createdAt: string;
 }

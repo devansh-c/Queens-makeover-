@@ -47,15 +47,28 @@ import {
   CosmeticProduct,
   CustomerUser,
   LehengaBooking,
+  FcmDeviceToken,
   LehengaItem,
   MakeupAppointment,
   MakeupPackage,
+  NotificationPreferences,
   PaymentMethod,
   PriceInquiry,
   PriceRequestTarget,
+  PushNotificationCampaign,
   StudioSettings,
   Testimonial,
 } from '../types';
+import {
+  detectDevicePlatform,
+  generateSecureDeviceId,
+  getNotificationPermission,
+  hashRecipientKey,
+  NotificationPermissionState,
+  requestFcmToken,
+  showDeviceNotification,
+  subscribeForegroundFcm,
+} from '../utils/fcm';
 
 const STORAGE_KEYS = {
   users: 'qm_users_v1',
@@ -75,6 +88,13 @@ const STORAGE_KEYS = {
   adminUnlocked: 'qm_admin_unlocked_v1',
   pendingCloudSync: 'qm_pending_cloud_sync_v1',
   priceInquiries: 'qm_price_inquiries_v1',
+  fcmDeviceId: 'qm_fcm_device_id_v1',
+  fcmToken: 'qm_fcm_token_v1',
+  notificationPrefs: 'qm_notification_prefs_v1',
+  pushNotifications: 'qm_push_notifications_v1',
+  seenNotificationIds: 'qm_seen_notification_ids_v1',
+  readNotificationIds: 'qm_read_notification_ids_v1',
+  autoRemindedKeys: 'qm_auto_reminded_appts_v1',
 };
 
 const DEFAULT_ADMIN_PASS_SHA256 =
@@ -134,6 +154,7 @@ const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   studioAddress: '14 Royal Arcade, Linking Road, Mumbai',
   studioHours: '07:00 AM – 09:00 PM',
   hidePrices: false,
+  fcmVapidKey: '',
 };
 
 interface CloudSlotLock {
@@ -210,6 +231,7 @@ function toFirestoreStudioSettings(s: StudioSettings) {
     studioAddress: (s.studioAddress ?? '').slice(0, 240),
     studioHours: (s.studioHours ?? '').slice(0, 80),
     hidePrices: Boolean(s.hidePrices),
+    fcmVapidKey: (s.fcmVapidKey ?? '').trim().slice(0, 220),
     updatedAt: serverTimestamp(),
   };
 }
@@ -483,6 +505,40 @@ interface StoreContextValue {
   ) => void;
   deletePriceInquiry: (inquiryId: string) => void;
 
+  // Firebase Cloud Messaging (FCM) Push Notifications, Reminders & Exclusive Offers
+  fcmPermission: NotificationPermissionState;
+  fcmToken: string;
+  fcmDeviceId: string;
+  notificationPrefs: NotificationPreferences;
+  notificationsDrawerOpen: boolean;
+  setNotificationsDrawerOpen: (open: boolean) => void;
+  pushNotifications: PushNotificationCampaign[];
+  customerNotifications: PushNotificationCampaign[];
+  unreadNotificationCount: number;
+  activePushBanner: PushNotificationCampaign | null;
+  dismissPushBanner: () => void;
+  markNotificationsRead: () => void;
+  enablePushNotifications: () => Promise<{ ok: boolean; hasFcmToken?: boolean; error?: string }>;
+  updateNotificationPrefs: (updates: Partial<NotificationPreferences>) => Promise<void>;
+  fcmDevices: FcmDeviceToken[];
+  sendExclusiveOfferNotification: (input: {
+    title: string;
+    body: string;
+    promoCode?: string;
+    targetTab?: PushNotificationCampaign['targetTab'];
+  }) => Promise<{ ok: boolean; error?: string }>;
+  sendAppointmentReminderNotification: (input: {
+    appointment?: MakeupAppointment;
+    title: string;
+    body: string;
+    customerPhone?: string;
+    customerName?: string;
+    appointmentDate?: string;
+    appointmentTime?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  deletePushNotification: (notificationId: string) => void;
+  deleteFcmDevice: (deviceId: string) => void;
+
   // Firebase Cloud Auth & Live Sync State
   firebaseUser: FirebaseUser | null;
   authReady: boolean;
@@ -689,6 +745,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [priceInquiries, setPriceInquiries] = useState<PriceInquiry[]>(() =>
     loadFromStorage<PriceInquiry[]>(STORAGE_KEYS.priceInquiries, [])
   );
+
+  // Firebase Cloud Messaging (FCM) & Push Notifications State
+  const [fcmDeviceId, setFcmDeviceId] = useState<string>(() => {
+    const existing = loadFromStorage<string | null>(STORAGE_KEYS.fcmDeviceId, null);
+    if (existing && /^[a-zA-Z0-9_-]{8,128}$/.test(existing)) return existing;
+    const fresh = generateSecureDeviceId();
+    saveToStorage(STORAGE_KEYS.fcmDeviceId, fresh);
+    return fresh;
+  });
+  const [fcmToken, setFcmToken] = useState<string>(() =>
+    loadFromStorage<string>(STORAGE_KEYS.fcmToken, '')
+  );
+  const [fcmPermission, setFcmPermission] = useState<NotificationPermissionState>(() =>
+    getNotificationPermission()
+  );
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences>(() =>
+    loadFromStorage<NotificationPreferences>(STORAGE_KEYS.notificationPrefs, {
+      enabled: false,
+      appointmentReminders: true,
+      exclusiveOffers: true,
+    })
+  );
+  const [notificationsDrawerOpen, setNotificationsDrawerOpen] = useState(false);
+  const [pushNotifications, setPushNotifications] = useState<PushNotificationCampaign[]>(() =>
+    loadFromStorage<PushNotificationCampaign[]>(STORAGE_KEYS.pushNotifications, [])
+  );
+  const [fcmDevices, setFcmDevices] = useState<FcmDeviceToken[]>([]);
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() =>
+    loadFromStorage<string[]>(STORAGE_KEYS.readNotificationIds, [])
+  );
+  const [activePushBanner, setActivePushBanner] = useState<PushNotificationCampaign | null>(null);
+  const [myRecipientHash, setMyRecipientHash] = useState<string>('');
+  const seenNotificationIdsRef = useRef<Set<string>>(
+    new Set(loadFromStorage<string[]>(STORAGE_KEYS.seenNotificationIds, []))
+  );
+  const pushFeedHydratedRef = useRef(false);
 
   const [users, setUsers] = useState<CustomerUser[]>(() =>
     loadFromStorage<CustomerUser[]>(STORAGE_KEYS.users, [])
@@ -915,6 +1007,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             studioAddress: String(d.studioAddress ?? DEFAULT_STUDIO_SETTINGS.studioAddress),
             studioHours: String(d.studioHours ?? DEFAULT_STUDIO_SETTINGS.studioHours),
             hidePrices: Boolean(d.hidePrices ?? false),
+            fcmVapidKey: String(d.fcmVapidKey ?? ''),
           });
         }
       },
@@ -999,6 +1092,49 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       (err) => reportFirestoreError(err, OperationType.LIST, 'slotLocks')
     );
 
+    const unsubPushNotifications = onSnapshot(
+      collection(db, 'pushNotifications'),
+      (snap) => {
+        const list: PushNotificationCampaign[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: String(data.id ?? d.id),
+              type: (data.type ?? 'exclusive_offer') as PushNotificationCampaign['type'],
+              title: String(data.title ?? ''),
+              body: String(data.body ?? ''),
+              promoCode: String(data.promoCode ?? ''),
+              targetTab: (data.targetTab ?? 'home') as PushNotificationCampaign['targetTab'],
+              audience: (data.audience === 'specific_customer'
+                ? 'specific_customer'
+                : 'all_customers') as PushNotificationCampaign['audience'],
+              recipientHash: String(data.recipientHash ?? ''),
+              recipientLabel: String(data.recipientLabel ?? ''),
+              appointmentId: String(data.appointmentId ?? ''),
+              appointmentDate: String(data.appointmentDate ?? ''),
+              appointmentTime: String(data.appointmentTime ?? ''),
+              recipientCount: Number(data.recipientCount ?? 0),
+              createdAt: toISOStringSafe(data.createdAt),
+            };
+          })
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+        if (!pushFeedHydratedRef.current) {
+          pushFeedHydratedRef.current = true;
+          // Mark historical notifications as already seen so opening the app doesn't spam alerts
+          list.forEach((n) => seenNotificationIdsRef.current.add(n.id));
+          saveToStorage(
+            STORAGE_KEYS.seenNotificationIds,
+            Array.from(seenNotificationIdsRef.current).slice(-200)
+          );
+        }
+
+        setPushNotifications(list);
+        saveToStorage(STORAGE_KEYS.pushNotifications, list.slice(0, 60));
+      },
+      (err) => reportFirestoreError(err, OperationType.LIST, 'pushNotifications')
+    );
+
     return () => {
       unsubSettings();
       unsubPackages();
@@ -1006,6 +1142,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unsubProducts();
       unsubTestimonials();
       unsubSlotLocks();
+      unsubPushNotifications();
     };
   }, [reportFirestoreError]);
 
@@ -1152,6 +1289,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let unsubUsers = () => {};
     let unsubRegistrations = () => {};
     let unsubPriceInquiries = () => {};
+    let unsubFcmDevices = () => {};
     if (isCloudAdmin) {
       let cloudUsersList: CustomerUser[] = [];
       let cloudRegList: CustomerUser[] = [];
@@ -1259,6 +1397,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         },
         (err) => reportFirestoreError(err, OperationType.LIST, 'priceInquiries')
       );
+
+      unsubFcmDevices = onSnapshot(
+        collection(db, 'fcmTokens'),
+        (snap) => {
+          const list: FcmDeviceToken[] = snap.docs
+            .map((d) => {
+              const data = d.data();
+              return {
+                deviceId: String(data.deviceId ?? d.id),
+                token: String(data.token ?? ''),
+                hasFcmToken: Boolean(data.hasFcmToken),
+                permissionState:
+                  data.permissionState === 'granted' || data.permissionState === 'denied'
+                    ? data.permissionState
+                    : 'default',
+                platform:
+                  data.platform === 'pwa' || data.platform === 'android' || data.platform === 'ios'
+                    ? data.platform
+                    : 'web',
+                appointmentReminders: Boolean(data.appointmentReminders),
+                exclusiveOffers: Boolean(data.exclusiveOffers),
+                customerName: String(data.customerName ?? ''),
+                customerPhone: String(data.customerPhone ?? ''),
+                userId: String(data.userId ?? ''),
+                recipientHash: String(data.recipientHash ?? ''),
+                createdAt: toISOStringSafe(data.createdAt),
+                updatedAt: toISOStringSafe(data.updatedAt),
+              };
+            })
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+          setFcmDevices(list);
+        },
+        (err) => reportFirestoreError(err, OperationType.LIST, 'fcmTokens')
+      );
     }
 
     return () => {
@@ -1269,6 +1441,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unsubUsers();
       unsubRegistrations();
       unsubPriceInquiries();
+      unsubFcmDevices();
     };
   }, [authReady, firebaseUser, isCloudAdmin, reportFirestoreError]);
 
@@ -2735,6 +2908,498 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [orders, firebaseUser, currentUser]);
 
+  // Compute non-PII SHA-256 recipient hash for current customer so targeted reminders match securely
+  useEffect(() => {
+    let cancelled = false;
+    const rawKey = currentUser?.phone || firebaseUser?.uid || currentUser?.id || '';
+    if (!rawKey) {
+      setMyRecipientHash('');
+      return;
+    }
+    void hashRecipientKey(rawKey).then((hash) => {
+      if (!cancelled) setMyRecipientHash(hash);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.phone, currentUser?.id, firebaseUser?.uid]);
+
+  // Persist notification preferences & read IDs
+  useEffect(() => {
+    saveToStorage(STORAGE_KEYS.notificationPrefs, notificationPrefs);
+  }, [notificationPrefs]);
+
+  useEffect(() => {
+    saveToStorage(STORAGE_KEYS.readNotificationIds, readNotificationIds.slice(-200));
+  }, [readNotificationIds]);
+
+  // Filter push notifications visible to this customer
+  const customerNotifications = useMemo(() => {
+    return pushNotifications.filter((n) => {
+      if (n.audience === 'all_customers') return true;
+      if (n.audience === 'specific_customer' && myRecipientHash && n.recipientHash === myRecipientHash) {
+        return true;
+      }
+      return false;
+    });
+  }, [pushNotifications, myRecipientHash]);
+
+  const unreadNotificationCount = useMemo(() => {
+    const readSet = new Set(readNotificationIds);
+    return customerNotifications.filter((n) => !readSet.has(n.id)).length;
+  }, [customerNotifications, readNotificationIds]);
+
+  const dismissPushBanner = useCallback(() => setActivePushBanner(null), []);
+
+  const markNotificationsRead = useCallback(() => {
+    setReadNotificationIds((prev) => {
+      const next = new Set(prev);
+      customerNotifications.forEach((n) => next.add(n.id));
+      return Array.from(next).slice(-200);
+    });
+  }, [customerNotifications]);
+
+  // Trigger real OS/Service Worker notification + royal foreground banner when a fresh campaign arrives
+  useEffect(() => {
+    if (APP_MODE === 'admin' || !pushFeedHydratedRef.current) return;
+    if (customerNotifications.length === 0) return;
+
+    const newestUnseen = customerNotifications.find(
+      (n) => !seenNotificationIdsRef.current.has(n.id)
+    );
+    if (!newestUnseen) return;
+
+    seenNotificationIdsRef.current.add(newestUnseen.id);
+    saveToStorage(
+      STORAGE_KEYS.seenNotificationIds,
+      Array.from(seenNotificationIdsRef.current).slice(-200)
+    );
+
+    const wantsType =
+      newestUnseen.type === 'appointment_reminder'
+        ? notificationPrefs.appointmentReminders
+        : notificationPrefs.exclusiveOffers;
+
+    if (!wantsType) return;
+
+    setActivePushBanner(newestUnseen);
+
+    if (notificationPrefs.enabled && getNotificationPermission() === 'granted') {
+      void showDeviceNotification({
+        title: newestUnseen.title,
+        body: newestUnseen.body,
+        tag: newestUnseen.id,
+        targetTab: newestUnseen.targetTab,
+        promoCode: newestUnseen.promoCode,
+      });
+    }
+  }, [customerNotifications, notificationPrefs]);
+
+  // Subscribe to real Firebase Cloud Messaging foreground pushes + SW click deep links
+  useEffect(() => {
+    if (typeof window === 'undefined' || APP_MODE === 'admin') return;
+
+    // Handle deep link query (?tab=makeup|lehengas|cosmetics|account) when opened from a push notification
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    if (
+      tabParam === 'home' ||
+      tabParam === 'makeup' ||
+      tabParam === 'lehengas' ||
+      tabParam === 'cosmetics' ||
+      tabParam === 'account'
+    ) {
+      setActiveTab(tabParam);
+    }
+
+    let unsubFcm = () => {};
+    void subscribeForegroundFcm((payload) => {
+      const title =
+        payload.notification?.title || String(payload.data?.title ?? 'Queens Makeover');
+      const body =
+        payload.notification?.body ||
+        String(payload.data?.body ?? 'New update from Queens Makeover Studio.');
+      const targetTab = (payload.data?.targetTab || 'home') as PushNotificationCampaign['targetTab'];
+      const promoCode = String(payload.data?.promoCode ?? '');
+      const notifType = (payload.data?.type || 'exclusive_offer') as PushNotificationCampaign['type'];
+
+      const liveNotif: PushNotificationCampaign = {
+        id: String(payload.data?.notificationId || `fcm_${Date.now()}`),
+        type: notifType,
+        title,
+        body,
+        promoCode,
+        targetTab,
+        audience: 'all_customers',
+        recipientHash: '',
+        recipientLabel: '',
+        appointmentId: String(payload.data?.appointmentId ?? ''),
+        appointmentDate: String(payload.data?.appointmentDate ?? ''),
+        appointmentTime: String(payload.data?.appointmentTime ?? ''),
+        recipientCount: 1,
+        createdAt: new Date().toISOString(),
+      };
+
+      setActivePushBanner(liveNotif);
+      void showDeviceNotification({ title, body, tag: liveNotif.id, targetTab, promoCode });
+    }).then((unsub) => {
+      unsubFcm = unsub;
+    });
+
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; targetTab?: AppTab } | null;
+      if (data?.type === 'QM_NOTIFICATION_CLICK' && data.targetTab) {
+        setActiveTab(data.targetTab);
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', onSwMessage);
+
+    return () => {
+      unsubFcm();
+      navigator.serviceWorker?.removeEventListener('message', onSwMessage);
+    };
+  }, []);
+
+  // Automatic Upcoming Appointment Reminder check (fires once per appointment per day within 48h)
+  useEffect(() => {
+    if (APP_MODE === 'admin' || !notificationPrefs.enabled || !notificationPrefs.appointmentReminders) {
+      return;
+    }
+    if (userAppointments.length === 0) return;
+
+    const now = new Date();
+    const todayKey = now.toISOString().slice(0, 10);
+    const reminded = new Set(loadFromStorage<string[]>(STORAGE_KEYS.autoRemindedKeys, []));
+
+    for (const appt of userAppointments) {
+      if (appt.status === 'Cancelled' || appt.status === 'Completed') continue;
+      const apptDate = new Date(`${appt.date}T09:00:00`);
+      const diffHours = (apptDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+      if (diffHours < -6 || diffHours > 48) continue;
+
+      const reminderKey = `${appt.bookingId}_${todayKey}`;
+      if (reminded.has(reminderKey)) continue;
+
+      reminded.add(reminderKey);
+      saveToStorage(STORAGE_KEYS.autoRemindedKeys, Array.from(reminded).slice(-100));
+
+      const isToday = appt.date === todayKey;
+      const title = isToday
+        ? `Today's Appointment · ${appt.timeSlot}`
+        : `Upcoming Appointment Reminder`;
+      const body = `${appt.packageName} is confirmed for ${appt.date} at ${appt.timeSlot} (${appt.venueType}).`;
+
+      const autoBanner: PushNotificationCampaign = {
+        id: `auto_${reminderKey}`,
+        type: 'appointment_reminder',
+        title,
+        body,
+        promoCode: '',
+        targetTab: 'account',
+        audience: 'specific_customer',
+        recipientHash: myRecipientHash,
+        recipientLabel: appt.customerName,
+        appointmentId: appt.bookingId,
+        appointmentDate: appt.date,
+        appointmentTime: appt.timeSlot,
+        recipientCount: 1,
+        createdAt: new Date().toISOString(),
+      };
+
+      setActivePushBanner(autoBanner);
+      void showDeviceNotification({
+        title,
+        body,
+        tag: autoBanner.id,
+        targetTab: 'account',
+      });
+      break;
+    }
+  }, [userAppointments, notificationPrefs, myRecipientHash]);
+
+  // Persist device FCM token & preferences safely to Firestore /fcmTokens/{deviceId}
+  const syncDeviceFcmRecord = useCallback(
+    async (opts: {
+      token: string;
+      hasFcmToken: boolean;
+      permission: NotificationPermissionState;
+      prefs: NotificationPreferences;
+      forceFreshId?: boolean;
+    }) => {
+      const targetDeviceId = opts.forceFreshId ? generateSecureDeviceId() : fcmDeviceId;
+      if (opts.forceFreshId) {
+        setFcmDeviceId(targetDeviceId);
+        saveToStorage(STORAGE_KEYS.fcmDeviceId, targetDeviceId);
+      }
+
+      const rawKey = currentUser?.phone || firebaseUser?.uid || currentUser?.id || '';
+      const computedHash = rawKey ? await hashRecipientKey(rawKey) : '';
+      const permNormalized: 'granted' | 'default' | 'denied' =
+        opts.permission === 'granted' || opts.permission === 'denied'
+          ? opts.permission
+          : 'default';
+
+      const payload = {
+        deviceId: targetDeviceId,
+        token: opts.token.slice(0, 4096),
+        hasFcmToken: Boolean(opts.hasFcmToken && opts.token),
+        permissionState: permNormalized,
+        platform: detectDevicePlatform(),
+        appointmentReminders: Boolean(opts.prefs.appointmentReminders),
+        exclusiveOffers: Boolean(opts.prefs.exclusiveOffers),
+        customerName: (currentUser?.name || firebaseUser?.displayName || 'Queens Guest').slice(0, 100),
+        customerPhone: (currentUser?.phone || '').slice(0, 20),
+        userId: (firebaseUser?.uid || currentUser?.id || '').slice(0, 128),
+        recipientHash: computedHash.slice(0, 128),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      try {
+        await setDoc(doc(db, 'fcmTokens', targetDeviceId), payload);
+      } catch {
+        // If doc already exists without verified Firebase ownership, register under a fresh device ID
+        const fallbackId = generateSecureDeviceId();
+        setFcmDeviceId(fallbackId);
+        saveToStorage(STORAGE_KEYS.fcmDeviceId, fallbackId);
+        try {
+          await setDoc(doc(db, 'fcmTokens', fallbackId), {
+            ...payload,
+            deviceId: fallbackId,
+          });
+        } catch {
+          // Graceful local fallback if offline
+        }
+      }
+    },
+    [fcmDeviceId, currentUser, firebaseUser]
+  );
+
+  const enablePushNotifications = async (): Promise<{
+    ok: boolean;
+    hasFcmToken?: boolean;
+    error?: string;
+  }> => {
+    const result = await requestFcmToken(studioSettings.fcmVapidKey);
+    setFcmPermission(result.permission);
+
+    if (result.permission !== 'granted') {
+      showToast(result.error || 'Please allow notifications in browser settings');
+      return { ok: false, error: result.error };
+    }
+
+    const nextPrefs: NotificationPreferences = {
+      enabled: true,
+      appointmentReminders: notificationPrefs.appointmentReminders,
+      exclusiveOffers: notificationPrefs.exclusiveOffers,
+    };
+    setNotificationPrefs(nextPrefs);
+    if (result.token) {
+      setFcmToken(result.token);
+      saveToStorage(STORAGE_KEYS.fcmToken, result.token);
+    }
+
+    await syncDeviceFcmRecord({
+      token: result.token,
+      hasFcmToken: result.hasFcmToken,
+      permission: result.permission,
+      prefs: nextPrefs,
+    });
+
+    void showDeviceNotification({
+      title: `${studioSettings.brandName} Alerts Active`,
+      body: 'You will now receive appointment reminders & exclusive VIP offers on this device.',
+      tag: 'qm-welcome-push',
+      targetTab: 'home',
+    });
+
+    showToast(
+      result.hasFcmToken
+        ? 'FCM Push Notifications enabled on this device!'
+        : 'Live Appointment & Offer Alerts enabled!'
+    );
+    return { ok: true, hasFcmToken: result.hasFcmToken };
+  };
+
+  const updateNotificationPrefs = async (
+    updates: Partial<NotificationPreferences>
+  ): Promise<void> => {
+    const nextPrefs: NotificationPreferences = { ...notificationPrefs, ...updates };
+    setNotificationPrefs(nextPrefs);
+    if (nextPrefs.enabled) {
+      await syncDeviceFcmRecord({
+        token: fcmToken,
+        hasFcmToken: Boolean(fcmToken),
+        permission: fcmPermission,
+        prefs: nextPrefs,
+      });
+    }
+    showToast('Notification preferences updated');
+  };
+
+  const sendExclusiveOfferNotification = async (input: {
+    title: string;
+    body: string;
+    promoCode?: string;
+    targetTab?: PushNotificationCampaign['targetTab'];
+  }): Promise<{ ok: boolean; error?: string }> => {
+    const title = input.title.trim().slice(0, 120);
+    const body = input.body.trim().slice(0, 500);
+    if (!title || !body) {
+      return { ok: false, error: 'Please enter both a notification title and message.' };
+    }
+
+    const id = `offer_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const promoCode = (input.promoCode ?? '').trim().toUpperCase().slice(0, 32);
+    const targetTab = input.targetTab ?? 'cosmetics';
+    const eligibleCount = fcmDevices.filter((d) => d.exclusiveOffers).length;
+
+    const campaign: PushNotificationCampaign = {
+      id,
+      type: 'exclusive_offer',
+      title,
+      body,
+      promoCode,
+      targetTab,
+      audience: 'all_customers',
+      recipientHash: '',
+      recipientLabel: 'All Subscribed Customers',
+      appointmentId: '',
+      appointmentDate: '',
+      appointmentTime: '',
+      recipientCount: Math.max(eligibleCount, users.length),
+      createdAt: new Date().toISOString(),
+    };
+
+    setPushNotifications((prev) => [campaign, ...prev]);
+
+    if (isCloudAdmin) {
+      try {
+        await setDoc(doc(db, 'pushNotifications', id), {
+          id,
+          type: 'exclusive_offer',
+          title,
+          body,
+          promoCode,
+          targetTab,
+          audience: 'all_customers',
+          recipientHash: '',
+          recipientLabel: 'All Subscribed Customers',
+          appointmentId: '',
+          appointmentDate: '',
+          appointmentTime: '',
+          recipientCount: campaign.recipientCount,
+          createdAt: serverTimestamp(),
+        });
+        showToast('Exclusive Offer pushed live to customer devices!');
+        return { ok: true };
+      } catch (err) {
+        reportFirestoreError(err, OperationType.CREATE, `pushNotifications/${id}`);
+        return { ok: false, error: 'Unable to publish offer notification to Firebase.' };
+      }
+    }
+
+    showToast('Offer queued locally — verify Admin Password in top bar to broadcast live');
+    return { ok: true };
+  };
+
+  const sendAppointmentReminderNotification = async (input: {
+    appointment?: MakeupAppointment;
+    title: string;
+    body: string;
+    customerPhone?: string;
+    customerName?: string;
+    appointmentDate?: string;
+    appointmentTime?: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    const title = input.title.trim().slice(0, 120);
+    const body = input.body.trim().slice(0, 500);
+    if (!title || !body) {
+      return { ok: false, error: 'Please provide reminder title and message.' };
+    }
+
+    const phone = input.appointment?.customerPhone || input.customerPhone || '';
+    const userId = input.appointment?.userId || '';
+    const rawTarget = phone || userId;
+    const recipientHash = rawTarget ? await hashRecipientKey(rawTarget) : '';
+    const audience: PushNotificationCampaign['audience'] = recipientHash
+      ? 'specific_customer'
+      : 'all_customers';
+    const id = `rem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const firstName = (input.appointment?.customerName || input.customerName || 'Client')
+      .trim()
+      .split(/\s+/)[0]
+      .slice(0, 40);
+
+    const campaign: PushNotificationCampaign = {
+      id,
+      type: 'appointment_reminder',
+      title,
+      body,
+      promoCode: '',
+      targetTab: 'account',
+      audience,
+      recipientHash,
+      recipientLabel: audience === 'specific_customer' ? firstName : 'All Subscribed Customers',
+      appointmentId: (input.appointment?.bookingId || '').slice(0, 64),
+      appointmentDate: (input.appointment?.date || input.appointmentDate || '').slice(0, 20),
+      appointmentTime: (input.appointment?.timeSlot || input.appointmentTime || '').slice(0, 24),
+      recipientCount: audience === 'specific_customer' ? 1 : Math.max(fcmDevices.length, 1),
+      createdAt: new Date().toISOString(),
+    };
+
+    setPushNotifications((prev) => [campaign, ...prev]);
+
+    if (isCloudAdmin) {
+      try {
+        await setDoc(doc(db, 'pushNotifications', id), {
+          id,
+          type: 'appointment_reminder',
+          title,
+          body,
+          promoCode: '',
+          targetTab: 'account',
+          audience,
+          recipientHash,
+          recipientLabel: campaign.recipientLabel,
+          appointmentId: campaign.appointmentId,
+          appointmentDate: campaign.appointmentDate,
+          appointmentTime: campaign.appointmentTime,
+          recipientCount: campaign.recipientCount,
+          createdAt: serverTimestamp(),
+        });
+        showToast(`Appointment reminder sent to ${campaign.recipientLabel}!`);
+        return { ok: true };
+      } catch (err) {
+        reportFirestoreError(err, OperationType.CREATE, `pushNotifications/${id}`);
+        return { ok: false, error: 'Unable to send reminder via Firebase.' };
+      }
+    }
+
+    showToast('Reminder saved locally — verify Admin Password in top bar to deliver live');
+    return { ok: true };
+  };
+
+  const deletePushNotification = (notificationId: string) => {
+    setPushNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'pushNotifications', notificationId)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `pushNotifications/${notificationId}`)
+      );
+    }
+    showToast('Notification removed');
+  };
+
+  const deleteFcmDevice = (deviceId: string) => {
+    setFcmDevices((prev) => prev.filter((d) => d.deviceId !== deviceId));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'fcmTokens', deviceId)).catch((err) =>
+        reportFirestoreError(err, OperationType.DELETE, `fcmTokens/${deviceId}`)
+      );
+    }
+    showToast('Device removed from push list');
+  };
+
   if (fatalError) {
     throw fatalError;
   }
@@ -2758,6 +3423,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         submitPriceInquiry,
         updatePriceInquiry,
         deletePriceInquiry,
+        fcmPermission,
+        fcmToken,
+        fcmDeviceId,
+        notificationPrefs,
+        notificationsDrawerOpen,
+        setNotificationsDrawerOpen,
+        pushNotifications,
+        customerNotifications,
+        unreadNotificationCount,
+        activePushBanner,
+        dismissPushBanner,
+        markNotificationsRead,
+        enablePushNotifications,
+        updateNotificationPrefs,
+        fcmDevices,
+        sendExclusiveOfferNotification,
+        sendAppointmentReminderNotification,
+        deletePushNotification,
+        deleteFcmDevice,
         firebaseUser,
         authReady,
         isCloudAdmin,
