@@ -12,8 +12,9 @@ export function BrandLogo({ className = 'w-8 h-8 rounded-lg' }: { className?: st
 
   return (
     <motion.img
-      src="/queens-logo.png"
+      src="/pwa-192x192.png"
       alt="Queens Makeover Logo"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       whileHover={{ scale: 1.07, rotate: -2 }}

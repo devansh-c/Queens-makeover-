@@ -143,22 +143,19 @@ export function CustomerAuthGate() {
     <div className="min-h-[100dvh] w-full bg-gradient-to-br from-[#3B0A2A] via-[#6B1246] to-[#26071B] flex flex-col justify-between px-4 py-6 sm:px-6 lg:px-10">
       <div className="flex-1 flex items-center justify-center w-full max-w-5xl mx-auto">
         <motion.div
-          initial={{ opacity: 0, y: 18, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.36, ease: ROYAL_EASE }}
-          className="w-full grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden shadow-[0_28px_80px_rgba(0,0,0,0.45)] border border-[#FBCFE8]/25 bg-white"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.24, ease: ROYAL_EASE }}
+          className="w-full grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.42)] border border-[#FBCFE8]/25 bg-white"
         >
           {/* Left Showcase Panel (Visible on Tablet/Laptop, Compact Banner on Mobile) */}
-          <div className="lg:col-span-5 bg-gradient-to-br from-[#4C0D36] via-[#831843] to-[#9D174D] text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between relative overflow-hidden">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full bg-[#FDE68A]/15 blur-3xl"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-24 -left-16 w-60 h-60 rounded-full bg-[#F472B6]/20 blur-3xl"
-            />
-
+          <div
+            className="lg:col-span-5 text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between relative overflow-hidden"
+            style={{
+              background:
+                'radial-gradient(circle at 92% 8%, rgba(253,230,138,0.18), transparent 45%), radial-gradient(circle at 8% 92%, rgba(244,114,182,0.22), transparent 48%), linear-gradient(135deg, #4C0D36 0%, #831843 52%, #9D174D 100%)',
+            }}
+          >
             <div className="relative z-10">
               <div className="flex items-center gap-3">
                 <BrandLogo className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl shadow-md ring-2 ring-[#FDE68A]/50 shrink-0" />
@@ -181,15 +178,15 @@ export function CustomerAuthGate() {
               </p>
 
               <div className="mt-5 lg:mt-8 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2.5 text-xs">
-                <div className="flex items-center gap-2.5 bg-white/10 backdrop-blur-xs rounded-xl px-3.5 py-2.5 border border-white/15">
+                <div className="flex items-center gap-2.5 bg-white/12 rounded-xl px-3.5 py-2.5 border border-white/15">
                   <CalendarHeart className="w-4 h-4 text-[#FDE68A] shrink-0" />
                   <span>HD &amp; Airbrush Bridal Makeup</span>
                 </div>
-                <div className="flex items-center gap-2.5 bg-white/10 backdrop-blur-xs rounded-xl px-3.5 py-2.5 border border-white/15">
+                <div className="flex items-center gap-2.5 bg-white/12 rounded-xl px-3.5 py-2.5 border border-white/15">
                   <Gem className="w-4 h-4 text-[#FDE68A] shrink-0" />
                   <span>Couture Bridal Lehenga Rentals</span>
                 </div>
-                <div className="flex items-center gap-2.5 bg-white/10 backdrop-blur-xs rounded-xl px-3.5 py-2.5 border border-white/15">
+                <div className="flex items-center gap-2.5 bg-white/12 rounded-xl px-3.5 py-2.5 border border-white/15">
                   <Sparkles className="w-4 h-4 text-[#FDE68A] shrink-0" />
                   <span>Authentic Luxury Cosmetics</span>
                 </div>

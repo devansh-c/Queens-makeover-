@@ -22,15 +22,80 @@
     <meta name="apple-mobile-web-app-title" content="Queens" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="/pwa-192x192.png" />
-    <link rel="preload" as="image" href="/queens-logo.png" />
+    <link rel="preload" as="image" href="/pwa-192x192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <style>
+      #qm-boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 42%, #52091d 0%, #2d040d 55%, #190207 100%);
+        transition: opacity 0.28s ease-out;
+        will-change: opacity;
+      }
+      #qm-boot-splash.qm-splash-hide {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #qm-boot-splash-ring {
+        padding: 5px;
+        border-radius: 30px;
+        background: linear-gradient(135deg, rgba(253, 230, 138, 0.78), rgba(236, 72, 153, 0.55), rgba(184, 138, 50, 0.65));
+        box-shadow: 0 20px 55px rgba(0, 0, 0, 0.55);
+      }
+      #qm-boot-splash img {
+        display: block;
+        width: 112px;
+        height: 112px;
+        border-radius: 25px;
+        object-fit: cover;
+      }
+      #qm-boot-splash-title {
+        margin-top: 22px;
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        color: #fff7e6;
+        text-align: center;
+      }
+      #qm-boot-splash-sub {
+        margin-top: 6px;
+        font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: rgba(253, 230, 138, 0.9);
+        text-align: center;
+      }
+    </style>
   </head>
-  <body class="bg-[#FFF9FB] text-[#24101C] antialiased overflow-x-hidden selection:bg-[#BE185D]/15 selection:text-[#9D174D]">
+  <body class="bg-[#2D040D] text-[#24101C] antialiased overflow-x-hidden selection:bg-[#BE185D]/15 selection:text-[#9D174D]">
+    <div id="qm-boot-splash" role="status" aria-label="Loading Queens Makeover">
+      <div id="qm-boot-splash-ring">
+        <img src="/pwa-192x192.png" alt="Queens Makeover" width="112" height="112" decoding="sync" />
+      </div>
+      <div id="qm-boot-splash-title">QUEENS MAKEOVER</div>
+      <div id="qm-boot-splash-sub">Your Beauty, Our Royal Touch</div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -86,4 +86,8 @@ export async function testFirestoreConnection(): Promise<boolean> {
   }
 }
 
-void testFirestoreConnection();
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    void testFirestoreConnection();
+  }, 1500);
+}

@@ -1,4 +1,4 @@
-name: Queens Makeover Android APKs (Customer + Admin)
+name: Queens Makeover Android APKs & Play Store AAB (Customer + Admin)
 
 on:
   push:
@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-apk:
-    name: Build ${{ matrix.flavor }} APK
+  build-android:
+    name: Build ${{ matrix.flavor }} Android (${{ matrix.buildAab && 'APK + Play Store AAB' || 'APK' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -18,9 +18,15 @@ jobs:
           - flavor: customer
             artifactName: QueensMakeover-Customer-APK
             apkFilename: QueensMakeover-Customer.apk
+            buildAab: true
+            aabArtifactName: QueensMakeover-Customer-PlayStore-AAB
+            aabFilename: QueensMakeover-Customer-PlayStore.aab
           - flavor: admin
             artifactName: QueensMakeover-Admin-APK
             apkFilename: QueensMakeover-Admin.apk
+            buildAab: false
+            aabArtifactName: ''
+            aabFilename: ''
 
     steps:
       - name: Checkout repository
@@ -37,12 +43,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Configure Pre-installed Android SDK
+      - name: Configure Pre-installed Android SDK (API 35 for Play Store)
         run: |
           SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager | head -n 1)
           echo "Using sdkmanager at: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Install web dependencies
         run: npm install --legacy-peer-deps
@@ -52,6 +58,11 @@ jobs:
 
       - name: Build ${{ matrix.flavor }} web bundle
         run: npm run build:${{ matrix.flavor }}
+
+      - name: Strip unused large assets from Android web bundle
+        run: |
+          rm -rf dist/assets/aistudio
+          rm -f dist/queens-logo.png
 
       - name: Configure Capacitor Android for ${{ matrix.flavor }}
         run: |
@@ -65,20 +76,116 @@ jobs:
           npx capacitor-assets generate --android --iconBackgroundColor '#2D040D' --iconBackgroundColorDark '#2D040D' --splashBackgroundColor '#2D040D' --splashBackgroundColorDark '#2D040D'
           npx cap sync android
 
-      - name: Build Android APK
+      - name: Configure Play Store Target SDK 35 & Version Code
+        run: |
+          node -e '
+            const fs = require("fs");
+            const varsPath = "android/variables.gradle";
+            let vars = fs.readFileSync(varsPath, "utf8");
+            vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, "compileSdkVersion = 35");
+            vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, "targetSdkVersion = 35");
+            fs.writeFileSync(varsPath, vars);
+
+            const buildPath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(buildPath, "utf8");
+            const runNum = Number(process.env.GITHUB_RUN_NUMBER || "1");
+            const versionCode = 100 + runNum;
+            const versionName = "1.0." + runNum;
+            gradle = gradle.replace(/versionCode\s+\d+/, "versionCode " + versionCode);
+            gradle = gradle.replace(/versionName\s+"[^"]+"/, "versionName \"" + versionName + "\"");
+            fs.writeFileSync(buildPath, gradle);
+
+            const propsPath = "android/gradle.properties";
+            let props = fs.existsSync(propsPath) ? fs.readFileSync(propsPath, "utf8") : "";
+            if (!props.includes("android.suppressUnsupportedCompileSdk")) {
+              props += "\nandroid.suppressUnsupportedCompileSdk=35\n";
+              fs.writeFileSync(propsPath, props);
+            }
+            console.log("Configured SDK 35, versionCode=" + versionCode + ", versionName=" + versionName);
+          '
+
+      - name: Configure Release Upload Keystore (when GitHub Secrets are set)
+        if: matrix.buildAab
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            node -e '
+              const fs = require("fs");
+              const buildPath = "android/app/build.gradle";
+              let gradle = fs.readFileSync(buildPath, "utf8");
+              const signingBlock = `    signingConfigs {
+        release {
+            storeFile file("upload-keystore.jks")
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }`;
+              const replaced = gradle.replace(
+                /buildTypes\s*\{\s*release\s*\{/,
+                signingBlock + "\n    buildTypes {\n        release {\n            signingConfig signingConfigs.release"
+              );
+              if (replaced === gradle) {
+                throw new Error("Could not locate buildTypes { release { } block in android/app/build.gradle");
+              }
+              fs.writeFileSync(buildPath, replaced);
+            '
+            echo "HAS_SIGNING=true" >> "$GITHUB_ENV"
+            echo "Release upload keystore configured for Play Store AAB signing."
+          else
+            echo "HAS_SIGNING=false" >> "$GITHUB_ENV"
+            echo "No release keystore secrets set yet — building unsigned Play Store AAB."
+          fi
+
+      - name: Build Android Debug APK (for direct install testing)
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Prepare named APK output
+      - name: Build Play Store Release AAB (Customer App)
+        if: matrix.buildAab
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew bundleRelease
+
+      - name: Prepare named APK & AAB outputs
         run: |
           mkdir -p release-apk
           cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/${{ matrix.apkFilename }}
+          if [ "${{ matrix.buildAab }}" = "true" ]; then
+            mkdir -p release-aab
+            if [ "$HAS_SIGNING" = "true" ]; then
+              cp android/app/build/outputs/bundle/release/app-release.aab release-aab/${{ matrix.aabFilename }}
+              echo "### Play Store AAB Ready (Signed)" >> "$GITHUB_STEP_SUMMARY"
+              echo "Download **${{ matrix.aabArtifactName }}** (\`${{ matrix.aabFilename }}\`) and upload directly to Google Play Console." >> "$GITHUB_STEP_SUMMARY"
+            else
+              cp android/app/build/outputs/bundle/release/app-release.aab release-aab/QueensMakeover-Customer-PlayStore-Unsigned.aab
+              echo "### Play Store AAB Built (Unsigned)" >> "$GITHUB_STEP_SUMMARY"
+              echo "Download **${{ matrix.aabArtifactName }}** (\`QueensMakeover-Customer-PlayStore-Unsigned.aab\`). To auto-sign directly for Google Play Store, add these 4 GitHub Repository Secrets: \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, \`ANDROID_KEY_PASSWORD\`." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
 
       - name: Upload ${{ matrix.apkFilename }} artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifactName }}
           path: release-apk/${{ matrix.apkFilename }}
+          retention-days: 30
+
+      - name: Upload Customer Play Store AAB artifact
+        if: matrix.buildAab
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.aabArtifactName }}
+          path: release-aab/*.aab
           retention-days: 30
