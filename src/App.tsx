@@ -17,10 +17,12 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/PWAWidgets';
 import { ROYAL_EASE, ScrollProgressBar } from './components/MotionPrimitives';
 import { CustomerAuthGate } from './components/CustomerAuthGate';
+import { SplashScreen } from './components/SplashScreen';
 
 function QueensMakeoverShell() {
   const { activeTab, toast, currentUser } = useStore();
   const [whatsAppOpen, setWhatsAppOpen] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
 
   const isStandaloneAdmin = APP_MODE === 'admin';
   const effectiveTab = isStandaloneAdmin
@@ -33,6 +35,10 @@ function QueensMakeoverShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FFF9FB] text-[#24101C]">
+      <AnimatePresence>
+        {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+      </AnimatePresence>
+
       {showCustomerGate ? (
         <CustomerAuthGate />
       ) : (

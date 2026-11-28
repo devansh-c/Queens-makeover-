@@ -322,6 +322,7 @@ export function CartDrawer() {
                                 accentHex={product.accentHex}
                                 brand={product.brand}
                                 name={product.name}
+                                imageUrl={product.imageUrl}
                                 className="w-full h-full"
                               />
                             </div>

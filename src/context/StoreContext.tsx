@@ -1,8 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -67,6 +72,8 @@ const STORAGE_KEYS = {
   settings: 'qm_studio_settings_v1',
   manualBlockedSlots: 'qm_manual_blocked_slots_v1',
   adminPinHash: 'qm_admin_pass_hash_v2',
+  adminUnlocked: 'qm_admin_unlocked_v1',
+  pendingCloudSync: 'qm_pending_cloud_sync_v1',
   priceInquiries: 'qm_price_inquiries_v1',
 };
 
@@ -179,6 +186,123 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function saveToStorage(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors (e.g. multiple high-res photos cached locally)
+  }
+}
+
+function toFirestoreStudioSettings(s: StudioSettings) {
+  return {
+    brandName: (s.brandName || DEFAULT_STUDIO_SETTINGS.brandName).slice(0, 80),
+    tagline: (s.tagline || DEFAULT_STUDIO_SETTINGS.tagline).slice(0, 140),
+    promoEnabled: Boolean(s.promoEnabled),
+    promoLabel: (s.promoLabel ?? '').slice(0, 80),
+    promoMessage: (s.promoMessage ?? '').slice(0, 200),
+    promoCode: (s.promoCode ?? '').slice(0, 32),
+    promoDiscountPercent: Math.min(90, Math.max(0, Number(s.promoDiscountPercent) || 0)),
+    freeShippingThreshold: Math.min(100000, Math.max(0, Number(s.freeShippingThreshold) || 0)),
+    whatsappPhone: normalizeWhatsAppPhone(s.whatsappPhone),
+    studioAddress: (s.studioAddress ?? '').slice(0, 240),
+    studioHours: (s.studioHours ?? '').slice(0, 80),
+    hidePrices: Boolean(s.hidePrices),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+function toFirestoreMakeupPackage(pkg: MakeupPackage) {
+  const cleanImageUrl = (pkg.imageUrl ?? '').trim().slice(0, 350000);
+  return {
+    id: pkg.id,
+    name: (pkg.name || 'Signature Package').slice(0, 120),
+    category: pkg.category,
+    description: (pkg.description ?? '').slice(0, 600),
+    price: Math.min(500000, Math.max(0, Number(pkg.price) || 0)),
+    duration: (pkg.duration || '2 hrs').slice(0, 40),
+    includedServices: Array.isArray(pkg.includedServices)
+      ? pkg.includedServices.filter((s): s is string => typeof s === 'string').slice(0, 20)
+      : [],
+    visualPalette: pkg.visualPalette,
+    featured: Boolean(pkg.featured),
+    venueSupport: (pkg.venueSupport ?? '').slice(0, 80),
+    ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
+  };
+}
+
+function toFirestoreLehenga(l: LehengaItem) {
+  const cleanImageUrl = (l.imageUrl ?? '').trim().slice(0, 350000);
+  const cleanUnavailable = sanitizeUnavailableDates(l.unavailableDates);
+  const sizes =
+    Array.isArray(l.sizes) && l.sizes.length > 0 ? l.sizes.slice(0, 12) : ['S', 'M', 'L'];
+  const colors =
+    Array.isArray(l.colors) && l.colors.length > 0
+      ? l.colors.slice(0, 12)
+      : [{ name: 'Royal Rose', hex: '#BE185D', accentHex: '#D4AF37' }];
+  const gallery =
+    Array.isArray(l.gallery) && l.gallery.length > 0
+      ? l.gallery.slice(0, 10)
+      : [{ id: 'v1', label: 'Full Silhouette', view: 'full' as const }];
+  return {
+    id: l.id,
+    name: (l.name || 'Couture Lehenga').slice(0, 120),
+    category: l.category,
+    description: (l.description ?? '').slice(0, 600),
+    fabric: (l.fabric ?? '').slice(0, 100),
+    embroidery: (l.embroidery ?? '').slice(0, 120),
+    sizes,
+    colors,
+    rentalPrice: Math.min(500000, Math.max(0, Number(l.rentalPrice) || 0)),
+    extraDayPrice: Math.min(100000, Math.max(0, Number(l.extraDayPrice) || 0)),
+    purchasePrice: Math.min(2000000, Math.max(0, Number(l.purchasePrice) || 0)),
+    securityDeposit: Math.min(200000, Math.max(0, Number(l.securityDeposit) || 0)),
+    availabilityStatus: l.availabilityStatus,
+    gallery,
+    featured: Boolean(l.featured),
+    unavailableDates: cleanUnavailable,
+    ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
+  };
+}
+
+function toFirestoreCosmeticProduct(p: CosmeticProduct) {
+  const cleanImageUrl = (p.imageUrl ?? '').trim().slice(0, 350000);
+  const accentHex =
+    typeof p.accentHex === 'string' && p.accentHex.length >= 4
+      ? p.accentHex.slice(0, 16)
+      : '#BE185D';
+  return {
+    id: p.id,
+    name: (p.name || 'Beauty Product').slice(0, 140),
+    brand: (p.brand || 'Queens Atelier').slice(0, 80),
+    category: p.category,
+    description: (p.description ?? '').slice(0, 600),
+    price: Math.min(100000, Math.max(0, Number(p.price) || 0)),
+    mrp: Math.min(100000, Math.max(0, Number(p.mrp) || 0)),
+    rating: Math.min(5, Math.max(0, Number(p.rating) || 4.8)),
+    reviewCount: Math.min(1000000, Math.max(0, Number(p.reviewCount) || 0)),
+    volume: (p.volume ?? '').slice(0, 40),
+    shadeOrNote: (p.shadeOrNote ?? '').slice(0, 80),
+    visualType: p.visualType,
+    accentHex,
+    bestSeller: Boolean(p.bestSeller),
+    inStock: Boolean(p.inStock),
+    ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
+  };
+}
+
+function toFirestoreTestimonial(t: Testimonial) {
+  return {
+    id: t.id,
+    name: (t.name || 'Queens Client').slice(0, 80),
+    event: (t.event ?? '').slice(0, 80),
+    city: (t.city ?? '').slice(0, 60),
+    service: (t.service ?? '').slice(0, 120),
+    quote: (t.quote || 'Wonderful experience!').slice(0, 600),
+    rating: Math.min(5, Math.max(1, Number(t.rating) || 5)),
+  };
 }
 
 function generateBookingId(prefix: string): string {
@@ -364,7 +488,19 @@ interface StoreContextValue {
   authReady: boolean;
   isCloudAdmin: boolean;
   cloudConnected: boolean;
+  pendingCloudSync: boolean;
+  isSyncingCloud: boolean;
+  adminCloudStatus:
+    | 'connected'
+    | 'needs_email_provider'
+    | 'needs_verification'
+    | 'needs_password_link'
+    | 'idle';
   signInWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  connectAdminCloudWithPassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
+  refreshAdminVerification: () => Promise<boolean>;
+  resendAdminVerification: () => Promise<void>;
+  sendAdminPasswordLink: () => Promise<void>;
   seedCloudCatalog: () => Promise<void>;
 
   // Dynamic Catalog & Settings (Controlled by Admin Panel & Synced via Firestore)
@@ -497,10 +633,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [isCloudAdmin, setIsCloudAdmin] = useState(false);
   const [cloudConnected, setCloudConnected] = useState(false);
+  const [adminCloudStatus, setAdminCloudStatus] = useState<
+    'connected' | 'needs_email_provider' | 'needs_verification' | 'needs_password_link' | 'idle'
+  >('idle');
+  const [pendingCloudSync, setPendingCloudSync] = useState<boolean>(() =>
+    loadFromStorage<boolean>(STORAGE_KEYS.pendingCloudSync, false)
+  );
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [cloudSlotLocks, setCloudSlotLocks] = useState<CloudSlotLock[]>([]);
   const [cloudProfile, setCloudProfile] = useState<CustomerUser | null>(null);
   const hasAttemptedAutoSeed = useRef(false);
   const firestorePackagesCount = useRef<number | null>(null);
+  const pendingCloudSyncRef = useRef(pendingCloudSync);
+  pendingCloudSyncRef.current = pendingCloudSync;
 
   const [makeupPackages, setMakeupPackages] = useState<MakeupPackage[]>(() =>
     loadFromStorage<MakeupPackage[]>(STORAGE_KEYS.makeupPackages, MAKEUP_PACKAGES)
@@ -528,7 +673,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [manualBlockedSlots, setManualBlockedSlots] = useState<Record<string, string[]>>(() =>
     loadFromStorage<Record<string, string[]>>(STORAGE_KEYS.manualBlockedSlots, {})
   );
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(false);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(() =>
+    loadFromStorage<boolean>(STORAGE_KEYS.adminUnlocked, false)
+  );
   const [adminPinHash, setAdminPinHash] = useState<string | null>(() =>
     loadFromStorage<string | null>(STORAGE_KEYS.adminPinHash, null)
   );
@@ -586,53 +733,59 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setToast(message);
   }, []);
 
-  // LocalStorage fallback cache sync
+  // LocalStorage fallback cache sync (quota-safe for compressed photos)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users));
+    saveToStorage(STORAGE_KEYS.users, users);
   }, [users]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(sessionUserId));
+    saveToStorage(STORAGE_KEYS.session, sessionUserId);
   }, [sessionUserId]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.appointments, JSON.stringify(appointments));
+    saveToStorage(STORAGE_KEYS.appointments, appointments);
   }, [appointments]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.lehengaBookings, JSON.stringify(lehengaBookings));
+    saveToStorage(STORAGE_KEYS.lehengaBookings, lehengaBookings);
   }, [lehengaBookings]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
+    saveToStorage(STORAGE_KEYS.orders, orders);
   }, [orders]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cart));
+    saveToStorage(STORAGE_KEYS.cart, cart);
   }, [cart]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(wishlist));
+    saveToStorage(STORAGE_KEYS.wishlist, wishlist);
   }, [wishlist]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.makeupPackages, JSON.stringify(makeupPackages));
+    saveToStorage(STORAGE_KEYS.makeupPackages, makeupPackages);
   }, [makeupPackages]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.lehengas, JSON.stringify(lehengas));
+    saveToStorage(STORAGE_KEYS.lehengas, lehengas);
   }, [lehengas]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.cosmetics, JSON.stringify(cosmeticProducts));
+    saveToStorage(STORAGE_KEYS.cosmetics, cosmeticProducts);
   }, [cosmeticProducts]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.testimonials, JSON.stringify(testimonials));
+    saveToStorage(STORAGE_KEYS.testimonials, testimonials);
   }, [testimonials]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(studioSettings));
+    saveToStorage(STORAGE_KEYS.settings, studioSettings);
   }, [studioSettings]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.manualBlockedSlots, JSON.stringify(manualBlockedSlots));
+    saveToStorage(STORAGE_KEYS.manualBlockedSlots, manualBlockedSlots);
   }, [manualBlockedSlots]);
   useEffect(() => {
+    saveToStorage(STORAGE_KEYS.adminUnlocked, isAdminUnlocked);
+  }, [isAdminUnlocked]);
+  useEffect(() => {
+    saveToStorage(STORAGE_KEYS.pendingCloudSync, pendingCloudSync);
+  }, [pendingCloudSync]);
+  useEffect(() => {
     if (adminPinHash) {
-      localStorage.setItem(STORAGE_KEYS.adminPinHash, JSON.stringify(adminPinHash));
+      saveToStorage(STORAGE_KEYS.adminPinHash, adminPinHash);
     }
   }, [adminPinHash]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.priceInquiries, JSON.stringify(priceInquiries));
+    saveToStorage(STORAGE_KEYS.priceInquiries, priceInquiries);
   }, [priceInquiries]);
 
   // Listen for direct #admin URL navigation in combined web mode
@@ -659,26 +812,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setFirebaseUser(fbUser);
       if (!fbUser) {
         setIsCloudAdmin(false);
+        setAdminCloudStatus('idle');
         setCloudProfile(null);
         setAuthReady(true);
         return;
       }
 
-      const emailMatchesOwner =
-        fbUser.emailVerified &&
+      const isOwnerEmail =
         (fbUser.email ?? '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      const emailMatchesOwner = fbUser.emailVerified && isOwnerEmail;
 
+      let verifiedAdmin = false;
       if (emailMatchesOwner) {
-        setIsCloudAdmin(true);
+        verifiedAdmin = true;
       } else if (fbUser.emailVerified) {
         try {
           const adminDoc = await getDoc(doc(db, 'admins', fbUser.uid));
-          setIsCloudAdmin(adminDoc.exists());
+          verifiedAdmin = adminDoc.exists();
         } catch {
-          setIsCloudAdmin(false);
+          verifiedAdmin = false;
         }
+      }
+      setIsCloudAdmin(verifiedAdmin);
+      if (verifiedAdmin) {
+        setAdminCloudStatus('connected');
+        const storedLock = localStorage.getItem(STORAGE_KEYS.adminUnlocked);
+        if (storedLock !== 'false') {
+          setIsAdminUnlocked(true);
+        }
+      } else if (isOwnerEmail && !fbUser.emailVerified) {
+        setAdminCloudStatus('needs_verification');
       } else {
-        setIsCloudAdmin(false);
+        setAdminCloudStatus('idle');
       }
 
       // Ensure private user profile doc exists in Firestore & sync registration directory for Admin
@@ -728,6 +893,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       doc(db, 'studioSettings', 'main'),
       (snap) => {
         setCloudConnected(true);
+        if (pendingCloudSyncRef.current) return;
         if (snap.exists()) {
           const d = snap.data();
           setStudioSettings({
@@ -760,6 +926,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       (snap) => {
         setCloudConnected(true);
         firestorePackagesCount.current = snap.size;
+        if (pendingCloudSyncRef.current) return;
         if (!snap.empty) {
           const list = snap.docs.map((d) => d.data() as MakeupPackage);
           setMakeupPackages(list);
@@ -771,6 +938,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const unsubLehengas = onSnapshot(
       collection(db, 'lehengas'),
       (snap) => {
+        if (pendingCloudSyncRef.current) return;
         if (!snap.empty) {
           setLehengas(snap.docs.map((d) => d.data() as LehengaItem));
         }
@@ -781,6 +949,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const unsubProducts = onSnapshot(
       collection(db, 'cosmeticProducts'),
       (snap) => {
+        if (pendingCloudSyncRef.current) return;
         if (!snap.empty) {
           setCosmeticProducts(snap.docs.map((d) => d.data() as CosmeticProduct));
         }
@@ -791,6 +960,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const unsubTestimonials = onSnapshot(
       collection(db, 'testimonials'),
       (snap) => {
+        if (pendingCloudSyncRef.current) return;
         if (!snap.empty) {
           setTestimonials(snap.docs.map((d) => d.data() as Testimonial));
         }
@@ -1102,99 +1272,80 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authReady, firebaseUser, isCloudAdmin, reportFirestoreError]);
 
-  // Seed default Queens Makeover catalog into Firestore (Admin only)
+  // Push the current live catalog (including all uploaded photos, prices & unavailable dates) to Firestore
+  const pushCatalogSnapshotToCloud = useCallback(
+    async (payload: {
+      settings: StudioSettings;
+      packages: MakeupPackage[];
+      lehengasList: LehengaItem[];
+      productsList: CosmeticProduct[];
+      testimonialsList: Testimonial[];
+      toastMessage: string;
+    }) => {
+      if (!isCloudAdmin) {
+        showToast('Verify your Admin Password in the top bar to sync live to customers');
+        return;
+      }
+      setIsSyncingCloud(true);
+      try {
+        await setDoc(doc(db, 'studioSettings', 'main'), toFirestoreStudioSettings(payload.settings));
+        await Promise.all([
+          ...payload.packages.map((pkg) =>
+            setDoc(doc(db, 'makeupPackages', pkg.id), toFirestoreMakeupPackage(pkg))
+          ),
+          ...payload.lehengasList.map((l) =>
+            setDoc(doc(db, 'lehengas', l.id), toFirestoreLehenga(l))
+          ),
+          ...payload.productsList.map((p) =>
+            setDoc(doc(db, 'cosmeticProducts', p.id), toFirestoreCosmeticProduct(p))
+          ),
+          ...payload.testimonialsList.map((t) =>
+            setDoc(doc(db, 'testimonials', t.id), toFirestoreTestimonial(t))
+          ),
+        ]);
+        pendingCloudSyncRef.current = false;
+        setPendingCloudSync(false);
+        showToast(payload.toastMessage);
+      } catch (err) {
+        reportFirestoreError(err, OperationType.WRITE, 'studioSettings/main');
+      } finally {
+        setIsSyncingCloud(false);
+      }
+    },
+    [isCloudAdmin, reportFirestoreError, showToast]
+  );
+
+  // Sync Admin's current live catalog, photos, and settings to Firestore for all customers
   const seedCloudCatalog = useCallback(async () => {
-    if (!isCloudAdmin) {
-      showToast('Sign in with your studio owner Google account to sync cloud defaults');
+    await pushCatalogSnapshotToCloud({
+      settings: studioSettings,
+      packages: makeupPackages,
+      lehengasList: lehengas,
+      productsList: cosmeticProducts,
+      testimonialsList: testimonials,
+      toastMessage: 'All photos, prices & catalog synced live to customers!',
+    });
+  }, [
+    pushCatalogSnapshotToCloud,
+    studioSettings,
+    makeupPackages,
+    lehengas,
+    cosmeticProducts,
+    testimonials,
+  ]);
+
+  // Auto-push pending local admin edits & photos as soon as Cloud Admin connects (or seed if empty)
+  useEffect(() => {
+    if (!isCloudAdmin || isSyncingCloud) return;
+    if (pendingCloudSync) {
+      void seedCloudCatalog();
       return;
     }
-    try {
-      await setDoc(doc(db, 'studioSettings', 'main'), {
-        ...DEFAULT_STUDIO_SETTINGS,
-        updatedAt: serverTimestamp(),
-      });
-      await Promise.all([
-        ...MAKEUP_PACKAGES.map((pkg) =>
-          setDoc(doc(db, 'makeupPackages', pkg.id), {
-            id: pkg.id,
-            name: pkg.name,
-            category: pkg.category,
-            description: pkg.description,
-            price: pkg.price,
-            duration: pkg.duration,
-            includedServices: pkg.includedServices,
-            visualPalette: pkg.visualPalette,
-            featured: Boolean(pkg.featured),
-            venueSupport: pkg.venueSupport,
-          })
-        ),
-        ...LEHENGAS.map((l) =>
-          setDoc(doc(db, 'lehengas', l.id), {
-            id: l.id,
-            name: l.name,
-            category: l.category,
-            description: l.description,
-            fabric: l.fabric,
-            embroidery: l.embroidery,
-            sizes: l.sizes,
-            colors: l.colors,
-            rentalPrice: l.rentalPrice,
-            extraDayPrice: l.extraDayPrice,
-            purchasePrice: l.purchasePrice,
-            securityDeposit: l.securityDeposit,
-            availabilityStatus: l.availabilityStatus,
-            gallery: l.gallery,
-            featured: Boolean(l.featured),
-          })
-        ),
-        ...COSMETIC_PRODUCTS.map((p) =>
-          setDoc(doc(db, 'cosmeticProducts', p.id), {
-            id: p.id,
-            name: p.name,
-            brand: p.brand,
-            category: p.category,
-            description: p.description,
-            price: p.price,
-            mrp: p.mrp,
-            rating: p.rating,
-            reviewCount: p.reviewCount,
-            volume: p.volume,
-            shadeOrNote: p.shadeOrNote,
-            visualType: p.visualType,
-            accentHex: p.accentHex,
-            bestSeller: Boolean(p.bestSeller),
-            inStock: Boolean(p.inStock),
-          })
-        ),
-        ...TESTIMONIALS.map((t) =>
-          setDoc(doc(db, 'testimonials', t.id), {
-            id: t.id,
-            name: t.name,
-            event: t.event,
-            city: t.city,
-            service: t.service,
-            quote: t.quote,
-            rating: t.rating,
-          })
-        ),
-      ]);
-      showToast('Live cloud catalog initialized in Firebase');
-    } catch (err) {
-      reportFirestoreError(err, OperationType.WRITE, 'studioSettings/main');
-    }
-  }, [isCloudAdmin, reportFirestoreError, showToast]);
-
-  // Auto-seed Firestore once if verified Admin signs in and cloud catalog is empty
-  useEffect(() => {
-    if (
-      isCloudAdmin &&
-      !hasAttemptedAutoSeed.current &&
-      firestorePackagesCount.current === 0
-    ) {
+    if (!hasAttemptedAutoSeed.current && firestorePackagesCount.current === 0) {
       hasAttemptedAutoSeed.current = true;
       void seedCloudCatalog();
     }
-  }, [isCloudAdmin, seedCloudCatalog, cloudConnected]);
+  }, [isCloudAdmin, pendingCloudSync, isSyncingCloud, seedCloudCatalog, cloudConnected]);
 
   const currentUser = useMemo(() => {
     if (cloudProfile) return cloudProfile;
@@ -1207,7 +1358,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Google Sign-In via Firebase Auth
+  // Google Sign-In via Firebase Auth (Customer optional sign-in)
   const signInWithGoogle = async (): Promise<{ ok: boolean; error?: string }> => {
     try {
       const result = await signInWithPopup(auth, googleProvider);
@@ -1217,11 +1368,134 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : 'Google Sign-In was cancelled or blocked.';
+      showToast(msg);
       return { ok: false, error: msg };
     }
   };
 
-  // Admin Access & Settings Handlers
+  // Password-Only Firebase Auth Verification for Studio Owner (Zero Google Sign-In required)
+  const connectAdminCloudWithPassword = async (
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const cleanPassword = password.trim();
+    if (!cleanPassword) return { ok: false, error: 'Please enter the Admin Password.' };
+
+    const candidateHash = await hashSecret(cleanPassword);
+    const defaultHash = candidateHash.startsWith('fb_')
+      ? DEFAULT_ADMIN_PASS_FB
+      : DEFAULT_ADMIN_PASS_SHA256;
+    const expectedHash = adminPinHash ?? defaultHash;
+    if (!safeHashEqual(candidateHash, expectedHash)) {
+      return { ok: false, error: 'Incorrect password. Please try again.' };
+    }
+
+    if (
+      auth.currentUser &&
+      auth.currentUser.emailVerified &&
+      (auth.currentUser.email ?? '').toLowerCase() === ADMIN_EMAIL.toLowerCase()
+    ) {
+      setIsCloudAdmin(true);
+      setAdminCloudStatus('connected');
+      return { ok: true };
+    }
+
+    const extractCode = (err: unknown): string =>
+      err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, ADMIN_EMAIL, cleanPassword);
+      if (cred.user.emailVerified) {
+        setIsCloudAdmin(true);
+        setAdminCloudStatus('connected');
+        showToast('Admin Cloud Sync Active · Changes live for all customers');
+        return { ok: true };
+      }
+      setAdminCloudStatus('needs_verification');
+      void sendEmailVerification(cred.user).catch(() => {});
+      showToast(`1-time verification link sent to ${ADMIN_EMAIL}`);
+      return { ok: true };
+    } catch (signInErr) {
+      const code = extractCode(signInErr);
+      if (code === 'auth/operation-not-allowed') {
+        setAdminCloudStatus('needs_email_provider');
+        return { ok: false, error: 'Enable Email/Password sign-in once in Firebase Console.' };
+      }
+
+      if (
+        code === 'auth/user-not-found' ||
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password'
+      ) {
+        try {
+          const created = await createUserWithEmailAndPassword(auth, ADMIN_EMAIL, cleanPassword);
+          setAdminCloudStatus('needs_verification');
+          void sendEmailVerification(created.user).catch(() => {});
+          showToast(`1-time verification link sent to ${ADMIN_EMAIL}`);
+          return { ok: true };
+        } catch (createErr) {
+          const createCode = extractCode(createErr);
+          if (createCode === 'auth/operation-not-allowed') {
+            setAdminCloudStatus('needs_email_provider');
+            return {
+              ok: false,
+              error: 'Enable Email/Password sign-in once in Firebase Console.',
+            };
+          }
+          if (createCode === 'auth/email-already-in-use') {
+            setAdminCloudStatus('needs_password_link');
+            return {
+              ok: false,
+              error: `Click "Send Password Link" to attach your password to ${ADMIN_EMAIL}.`,
+            };
+          }
+        }
+      }
+
+      return { ok: false, error: 'Unable to activate cloud sync right now.' };
+    }
+  };
+
+  const refreshAdminVerification = async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    try {
+      await auth.currentUser.reload();
+      await auth.currentUser.getIdToken(true);
+      const isOwner =
+        (auth.currentUser.email ?? '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      if (isOwner && auth.currentUser.emailVerified) {
+        setIsCloudAdmin(true);
+        setAdminCloudStatus('connected');
+        showToast('Owner verified! Live customer sync is now permanently active.');
+        return true;
+      }
+      showToast(`Still waiting for verification link click in ${ADMIN_EMAIL}`);
+      return false;
+    } catch {
+      showToast('Could not refresh verification status. Please try again.');
+      return false;
+    }
+  };
+
+  const resendAdminVerification = async (): Promise<void> => {
+    if (!auth.currentUser) return;
+    try {
+      await sendEmailVerification(auth.currentUser);
+      showToast(`Verification link resent to ${ADMIN_EMAIL}`);
+    } catch {
+      showToast('Verification email was sent recently. Please check your Gmail inbox / spam.');
+    }
+  };
+
+  const sendAdminPasswordLink = async (): Promise<void> => {
+    try {
+      await sendPasswordResetEmail(auth, ADMIN_EMAIL);
+      showToast(`Password setup link sent to ${ADMIN_EMAIL} — set your admin password there!`);
+    } catch {
+      showToast('Enable Email/Password in Firebase Console first, then retry.');
+    }
+  };
+
+  // Admin Access & Settings Handlers (Password-Only Full Control)
   const unlockAdmin = async (password: string) => {
     const cleanPassword = password.trim();
     if (!cleanPassword) return { ok: false, error: 'Please enter the Admin Password.' };
@@ -1234,12 +1508,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: 'Incorrect password. Please try again.' };
     }
     setIsAdminUnlocked(true);
-    showToast('Admin Panel unlocked');
+    saveToStorage(STORAGE_KEYS.adminUnlocked, true);
+    const cloudRes = await connectAdminCloudWithPassword(cleanPassword);
+    if (cloudRes.ok && isCloudAdmin) {
+      showToast('Admin Panel unlocked · Live Cloud Control Active');
+    } else if (!cloudRes.ok) {
+      showToast('Admin Panel unlocked (session saved on this device)');
+    }
     return { ok: true };
   };
 
   const lockAdmin = () => {
     setIsAdminUnlocked(false);
+    saveToStorage(STORAGE_KEYS.adminUnlocked, false);
     showToast('Admin session locked');
   };
 
@@ -1250,6 +1531,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     const hashed = await hashSecret(clean);
     setAdminPinHash(hashed);
+    if (
+      auth.currentUser &&
+      (auth.currentUser.email ?? '').toLowerCase() === ADMIN_EMAIL.toLowerCase()
+    ) {
+      try {
+        await updatePassword(auth.currentUser, clean);
+      } catch {
+        // Password change still saved locally even if recent re-auth is required
+      }
+    }
     showToast('Admin password updated securely');
     return { ok: true };
   };
@@ -1264,28 +1555,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setStudioSettings(merged);
     if (isCloudAdmin) {
-      void setDoc(doc(db, 'studioSettings', 'main'), {
-        brandName: merged.brandName.slice(0, 80),
-        tagline: merged.tagline.slice(0, 140),
-        promoEnabled: Boolean(merged.promoEnabled),
-        promoLabel: merged.promoLabel.slice(0, 80),
-        promoMessage: merged.promoMessage.slice(0, 200),
-        promoCode: merged.promoCode.slice(0, 32),
-        promoDiscountPercent: Math.min(90, Math.max(0, Number(merged.promoDiscountPercent))),
-        freeShippingThreshold: Math.max(0, Number(merged.freeShippingThreshold)),
-        whatsappPhone: merged.whatsappPhone.slice(0, 20),
-        studioAddress: merged.studioAddress.slice(0, 240),
-        studioHours: merged.studioHours.slice(0, 80),
-        hidePrices: Boolean(merged.hidePrices),
-        updatedAt: serverTimestamp(),
-      }).catch((err) => reportFirestoreError(err, OperationType.WRITE, 'studioSettings/main'));
+      void setDoc(doc(db, 'studioSettings', 'main'), toFirestoreStudioSettings(merged)).catch(
+        (err) => reportFirestoreError(err, OperationType.WRITE, 'studioSettings/main')
+      );
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
     }
-    showToast(
+    const baseMsg =
       typeof updates.hidePrices === 'boolean' && Object.keys(updates).length === 1
         ? updates.hidePrices
           ? 'Prices hidden — Request for Price mode active'
           : 'Prices visible on storefront'
-        : 'Studio settings updated'
+        : 'Studio settings updated';
+    showToast(
+      isCloudAdmin
+        ? `${baseMsg} · Live for customers`
+        : `${baseMsg} (local only — verify Admin Password in the top bar so customers see it)`
     );
   };
 
@@ -1328,11 +1614,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setStudioSettings(DEFAULT_STUDIO_SETTINGS);
     setManualBlockedSlots({});
     if (isCloudAdmin) {
-      void seedCloudCatalog();
+      void pushCatalogSnapshotToCloud({
+        settings: DEFAULT_STUDIO_SETTINGS,
+        packages: MAKEUP_PACKAGES,
+        lehengasList: LEHENGAS,
+        productsList: COSMETIC_PRODUCTS,
+        testimonialsList: TESTIMONIALS,
+        toastMessage: 'Default catalog restored & synced live to customers',
+      });
     } else {
       setAppointments(getInitialSeededAppointments());
       setLehengaBookings(getInitialSeededLehengaBookings());
-      showToast('Catalog and studio defaults restored');
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast('Catalog defaults restored locally — connect Live Sync to publish');
     }
   };
 
@@ -1347,23 +1642,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setMakeupPackages((prev) => [created, ...prev]);
     if (isCloudAdmin) {
-      void setDoc(doc(db, 'makeupPackages', created.id), {
-        id: created.id,
-        name: created.name.slice(0, 120),
-        category: created.category,
-        description: created.description.slice(0, 600),
-        price: Math.max(0, Number(created.price)),
-        duration: created.duration.slice(0, 40),
-        includedServices: created.includedServices.slice(0, 20),
-        visualPalette: created.visualPalette,
-        featured: Boolean(created.featured),
-        venueSupport: created.venueSupport.slice(0, 80),
-        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
-      }).catch((err) =>
-        reportFirestoreError(err, OperationType.CREATE, `makeupPackages/${created.id}`)
+      void setDoc(doc(db, 'makeupPackages', created.id), toFirestoreMakeupPackage(created)).catch(
+        (err) => reportFirestoreError(err, OperationType.CREATE, `makeupPackages/${created.id}`)
       );
+      showToast(`Added package: ${created.name} · Live for customers`);
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast(`Saved ${created.name} locally — verify Admin Password in the top bar so customers see it`);
     }
-    showToast(`Added package: ${created.name}`);
   };
 
   const updateMakeupPackage = (id: string, updates: Partial<MakeupPackage>) => {
@@ -1378,23 +1665,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setMakeupPackages((prev) => prev.map((p) => (p.id === id ? updated : p)));
     if (isCloudAdmin) {
-      void setDoc(doc(db, 'makeupPackages', id), {
-        id: updated.id,
-        name: updated.name.slice(0, 120),
-        category: updated.category,
-        description: updated.description.slice(0, 600),
-        price: Math.max(0, Number(updated.price)),
-        duration: updated.duration.slice(0, 40),
-        includedServices: updated.includedServices.slice(0, 20),
-        visualPalette: updated.visualPalette,
-        featured: Boolean(updated.featured),
-        venueSupport: updated.venueSupport.slice(0, 80),
-        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
-      }).catch((err) =>
+      void setDoc(doc(db, 'makeupPackages', id), toFirestoreMakeupPackage(updated)).catch((err) =>
         reportFirestoreError(err, OperationType.UPDATE, `makeupPackages/${id}`)
       );
+      showToast('Makeup package & photo updated · Live for customers');
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast('Saved on this device — verify Admin Password in the top bar so customers see it');
     }
-    showToast('Makeup package updated');
   };
 
   const deleteMakeupPackage = (id: string) => {
@@ -1403,8 +1682,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void deleteDoc(doc(db, 'makeupPackages', id)).catch((err) =>
         reportFirestoreError(err, OperationType.DELETE, `makeupPackages/${id}`)
       );
+      showToast('Makeup package removed · Live for customers');
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast('Removed locally — connect Live Sync to update customers');
     }
-    showToast('Makeup package removed');
   };
 
   const updateAppointmentStatus = (
@@ -1458,29 +1741,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setLehengas((prev) => [created, ...prev]);
     if (isCloudAdmin) {
-      void setDoc(doc(db, 'lehengas', created.id), {
-        id: created.id,
-        name: created.name.slice(0, 120),
-        category: created.category,
-        description: created.description.slice(0, 600),
-        fabric: created.fabric.slice(0, 100),
-        embroidery: created.embroidery.slice(0, 120),
-        sizes: created.sizes.slice(0, 12),
-        colors: created.colors.slice(0, 12),
-        rentalPrice: Math.max(0, Number(created.rentalPrice)),
-        extraDayPrice: Math.max(0, Number(created.extraDayPrice)),
-        purchasePrice: Math.max(0, Number(created.purchasePrice)),
-        securityDeposit: Math.max(0, Number(created.securityDeposit)),
-        availabilityStatus: created.availabilityStatus,
-        gallery: created.gallery.slice(0, 10),
-        featured: Boolean(created.featured),
-        unavailableDates: cleanUnavailable,
-        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
-      }).catch((err) =>
+      void setDoc(doc(db, 'lehengas', created.id), toFirestoreLehenga(created)).catch((err) =>
         reportFirestoreError(err, OperationType.CREATE, `lehengas/${created.id}`)
       );
+      showToast(`Added lehenga: ${created.name} · Live for customers`);
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast(`Saved ${created.name} locally — verify Admin Password in the top bar so customers see it`);
     }
-    showToast(`Added lehenga: ${created.name}`);
   };
 
   const updateLehenga = (id: string, updates: Partial<LehengaItem>) => {
@@ -1499,27 +1768,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setLehengas((prev) => prev.map((l) => (l.id === id ? updated : l)));
     if (isCloudAdmin) {
-      void setDoc(doc(db, 'lehengas', id), {
-        id: updated.id,
-        name: updated.name.slice(0, 120),
-        category: updated.category,
-        description: updated.description.slice(0, 600),
-        fabric: updated.fabric.slice(0, 100),
-        embroidery: updated.embroidery.slice(0, 120),
-        sizes: updated.sizes.slice(0, 12),
-        colors: updated.colors.slice(0, 12),
-        rentalPrice: Math.max(0, Number(updated.rentalPrice)),
-        extraDayPrice: Math.max(0, Number(updated.extraDayPrice)),
-        purchasePrice: Math.max(0, Number(updated.purchasePrice)),
-        securityDeposit: Math.max(0, Number(updated.securityDeposit)),
-        availabilityStatus: updated.availabilityStatus,
-        gallery: updated.gallery.slice(0, 10),
-        featured: Boolean(updated.featured),
-        unavailableDates: cleanUnavailable,
-        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
-      }).catch((err) => reportFirestoreError(err, OperationType.UPDATE, `lehengas/${id}`));
+      void setDoc(doc(db, 'lehengas', id), toFirestoreLehenga(updated)).catch((err) =>
+        reportFirestoreError(err, OperationType.UPDATE, `lehengas/${id}`)
+      );
+      showToast('Lehenga & photo updated · Live for customers');
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast('Saved on this device — verify Admin Password in the top bar so customers see it');
     }
-    showToast('Lehenga updated');
   };
 
   const toggleLehengaUnavailableDate = (lehengaId: string, dateISO: string) => {
@@ -1589,8 +1846,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void deleteDoc(doc(db, 'lehengas', id)).catch((err) =>
         reportFirestoreError(err, OperationType.DELETE, `lehengas/${id}`)
       );
+      showToast('Lehenga removed from vault · Live for customers');
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast('Removed locally — connect Live Sync to update customers');
     }
-    showToast('Lehenga removed from vault');
   };
 
   const updateLehengaBookingStatus = (
@@ -1632,28 +1893,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setCosmeticProducts((prev) => [created, ...prev]);
     if (isCloudAdmin) {
-      void setDoc(doc(db, 'cosmeticProducts', created.id), {
-        id: created.id,
-        name: created.name.slice(0, 140),
-        brand: created.brand.slice(0, 80),
-        category: created.category,
-        description: created.description.slice(0, 600),
-        price: Math.max(0, Number(created.price)),
-        mrp: Math.max(0, Number(created.mrp)),
-        rating: Math.min(5, Math.max(0, Number(created.rating))),
-        reviewCount: Math.max(0, Number(created.reviewCount)),
-        volume: created.volume.slice(0, 40),
-        shadeOrNote: created.shadeOrNote.slice(0, 80),
-        visualType: created.visualType,
-        accentHex: created.accentHex.slice(0, 16),
-        bestSeller: Boolean(created.bestSeller),
-        inStock: Boolean(created.inStock),
-        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
-      }).catch((err) =>
+      void setDoc(
+        doc(db, 'cosmeticProducts', created.id),
+        toFirestoreCosmeticProduct(created)
+      ).catch((err) =>
         reportFirestoreError(err, OperationType.CREATE, `cosmeticProducts/${created.id}`)
       );
+      showToast(`Added product: ${created.name} · Live for customers`);
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast(`Saved ${created.name} locally — verify Admin Password in the top bar so customers see it`);
     }
-    showToast(`Added product: ${created.name}`);
   };
 
   const updateCosmeticProduct = (id: string, updates: Partial<CosmeticProduct>) => {
@@ -1668,28 +1919,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setCosmeticProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
     if (isCloudAdmin) {
-      void setDoc(doc(db, 'cosmeticProducts', id), {
-        id: updated.id,
-        name: updated.name.slice(0, 140),
-        brand: updated.brand.slice(0, 80),
-        category: updated.category,
-        description: updated.description.slice(0, 600),
-        price: Math.max(0, Number(updated.price)),
-        mrp: Math.max(0, Number(updated.mrp)),
-        rating: Math.min(5, Math.max(0, Number(updated.rating))),
-        reviewCount: Math.max(0, Number(updated.reviewCount)),
-        volume: updated.volume.slice(0, 40),
-        shadeOrNote: updated.shadeOrNote.slice(0, 80),
-        visualType: updated.visualType,
-        accentHex: updated.accentHex.slice(0, 16),
-        bestSeller: Boolean(updated.bestSeller),
-        inStock: Boolean(updated.inStock),
-        ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
-      }).catch((err) =>
-        reportFirestoreError(err, OperationType.UPDATE, `cosmeticProducts/${id}`)
+      void setDoc(doc(db, 'cosmeticProducts', id), toFirestoreCosmeticProduct(updated)).catch(
+        (err) => reportFirestoreError(err, OperationType.UPDATE, `cosmeticProducts/${id}`)
       );
+      showToast('Product & photo updated · Live for customers');
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast('Saved on this device — verify Admin Password in the top bar so customers see it');
     }
-    showToast('Product updated');
   };
 
   const deleteCosmeticProduct = (id: string) => {
@@ -1699,8 +1937,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void deleteDoc(doc(db, 'cosmeticProducts', id)).catch((err) =>
         reportFirestoreError(err, OperationType.DELETE, `cosmeticProducts/${id}`)
       );
+      showToast('Product removed · Live for customers');
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast('Removed locally — connect Live Sync to update customers');
     }
-    showToast('Product removed from boutique');
   };
 
   const updateOrderStatus = (orderId: string, status: CosmeticOrder['status']) => {
@@ -1731,19 +1973,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const created: Testimonial = { ...t, id: `t-${Date.now()}` };
     setTestimonials((prev) => [created, ...prev]);
     if (isCloudAdmin) {
-      void setDoc(doc(db, 'testimonials', created.id), {
-        id: created.id,
-        name: created.name.slice(0, 80),
-        event: created.event.slice(0, 80),
-        city: created.city.slice(0, 60),
-        service: created.service.slice(0, 120),
-        quote: created.quote.slice(0, 600),
-        rating: Math.min(5, Math.max(1, Number(created.rating))),
-      }).catch((err) =>
-        reportFirestoreError(err, OperationType.CREATE, `testimonials/${created.id}`)
+      void setDoc(doc(db, 'testimonials', created.id), toFirestoreTestimonial(created)).catch(
+        (err) => reportFirestoreError(err, OperationType.CREATE, `testimonials/${created.id}`)
       );
+      showToast('Client testimonial published · Live for customers');
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast('Testimonial saved locally — verify Admin Password in the top bar so customers see it');
     }
-    showToast('Client testimonial published');
   };
 
   const deleteTestimonial = (id: string) => {
@@ -1752,8 +1990,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void deleteDoc(doc(db, 'testimonials', id)).catch((err) =>
         reportFirestoreError(err, OperationType.DELETE, `testimonials/${id}`)
       );
+      showToast('Testimonial removed · Live for customers');
+    } else {
+      pendingCloudSyncRef.current = true;
+      setPendingCloudSync(true);
+      showToast('Removed locally — connect Live Sync to update customers');
     }
-    showToast('Testimonial removed');
   };
 
   const deleteCustomer = (customerId: string) => {
@@ -2520,7 +2762,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         authReady,
         isCloudAdmin,
         cloudConnected,
+        pendingCloudSync,
+        isSyncingCloud,
+        adminCloudStatus,
         signInWithGoogle,
+        connectAdminCloudWithPassword,
+        refreshAdminVerification,
+        resendAdminVerification,
+        sendAdminPasswordLink,
         seedCloudCatalog,
         makeupPackages,
         lehengas,

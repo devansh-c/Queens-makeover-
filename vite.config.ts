@@ -15,8 +15,8 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: isAdminBuild
-          ? ['admin-apple-touch-icon.png', 'admin-icon.svg']
-          : ['apple-touch-icon.png', 'icon.svg'],
+          ? ['queens-logo.png', 'admin-apple-touch-icon.png', 'admin-icon.svg']
+          : ['queens-logo.png', 'apple-touch-icon.png', 'icon.svg'],
         manifest: isAdminBuild
           ? {
               id: '/admin',
@@ -24,8 +24,8 @@ export default defineConfig(() => {
               short_name: 'QueensAdmin',
               description:
                 'Live studio command center for appointments, slot blocking, lehenga vault, cosmetics inventory, and orders.',
-              theme_color: '#121215',
-              background_color: '#121215',
+              theme_color: '#2D040D',
+              background_color: '#2D040D',
               display: 'standalone',
               start_url: '/',
               scope: '/',
@@ -56,8 +56,8 @@ export default defineConfig(() => {
               short_name: 'Queens',
               description:
                 'Your Beauty, Our Royal Touch — Bridal makeup booking, royal lehenga rental & purchase, and luxury cosmetics.',
-              theme_color: '#BE185D',
-              background_color: '#FAF8F6',
+              theme_color: '#2D040D',
+              background_color: '#2D040D',
               display: 'standalone',
               start_url: '/',
               scope: '/',

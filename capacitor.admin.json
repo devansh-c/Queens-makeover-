@@ -4,6 +4,15 @@
   "webDir": "dist",
   "android": {
     "allowMixedContent": false,
-    "backgroundColor": "#121215"
+    "backgroundColor": "#2D040D"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1600,
+      "launchAutoHide": true,
+      "backgroundColor": "#2D040D",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    }
   }
 }

@@ -93,10 +93,15 @@ const SIDEBAR_ITEMS: {
 export function AdminPanelView() {
   const {
     setActiveTab,
-    firebaseUser,
     isCloudAdmin,
     cloudConnected,
-    signInWithGoogle,
+    pendingCloudSync,
+    isSyncingCloud,
+    adminCloudStatus,
+    connectAdminCloudWithPassword,
+    refreshAdminVerification,
+    resendAdminVerification,
+    sendAdminPasswordLink,
     seedCloudCatalog,
     isAdminUnlocked,
     unlockAdmin,
@@ -141,6 +146,8 @@ export function AdminPanelView() {
   const [pinInput, setPinInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
+  const [syncPasswordInput, setSyncPasswordInput] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
 
   // Appointments & Slot Blocker state
   const [apptSearch, setApptSearch] = useState('');
@@ -363,6 +370,10 @@ export function AdminPanelView() {
               <Unlock className="w-4 h-4" />
               <span>Unlock Admin Panel</span>
             </motion.button>
+
+            <p className="text-[11px] text-center text-[#7A596B]">
+              You stay logged in on this device until you tap Lock.
+            </p>
           </form>
         </motion.div>
       </div>
@@ -584,32 +595,28 @@ export function AdminPanelView() {
               <span>/</span>
               <span className="font-semibold text-[#121215]">{activeSectionMeta.label}</span>
               <span aria-hidden="true">·</span>
-              <span className={isCloudAdmin ? 'text-[#166534] font-medium' : 'text-[#9D174D]'}>
+              <span className={isCloudAdmin ? 'text-[#166534] font-medium' : 'text-[#9D174D] font-medium'}>
                 {isCloudAdmin
-                  ? `Cloud Live (${firebaseUser?.email})`
-                  : cloudConnected
-                    ? 'Local Mode — Sign in with Owner Google to Sync'
-                    : 'Offline Cache'}
+                  ? 'Live Customer Sync Active'
+                  : adminCloudStatus === 'needs_verification'
+                    ? '1-Time Email Verification Pending'
+                    : adminCloudStatus === 'needs_email_provider'
+                      ? 'Password Sync Setup Needed (1-Time)'
+                      : cloudConnected
+                        ? 'Password Sync Ready'
+                        : 'Offline Cache'}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {!isCloudAdmin ? (
+              {isCloudAdmin && (
                 <button
                   type="button"
-                  onClick={() => void signInWithGoogle()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] rounded-md whitespace-nowrap"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Connect Cloud Admin</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
+                  disabled={isSyncingCloud}
                   onClick={() => void seedCloudCatalog()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-[#121215] border border-[#D8CEC6] hover:border-[#BE185D] rounded-md whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-[#121215] border border-[#D8CEC6] hover:border-[#BE185D] rounded-md whitespace-nowrap disabled:opacity-60"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Sync Catalog</span>
+                  <RotateCcw className={`w-3.5 h-3.5 ${isSyncingCloud ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingCloud ? 'Syncing to Customers...' : 'Sync All to Customers'}</span>
                 </button>
               )}
               <PWAInstallButton variant="admin" label="Install Admin App" />
@@ -633,6 +640,158 @@ export function AdminPanelView() {
               </button>
             </div>
           </div>
+
+          {/* Password-Only Live Cloud Sync Bar (Zero Google Sign-In) */}
+          {!isCloudAdmin && (
+            <div
+              className={`px-5 sm:px-8 py-4 border-b flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+                pendingCloudSync
+                  ? 'bg-[#FDF2F8] border-[#F9A8D4]'
+                  : 'bg-[#FFFBEB] border-[#FDE68A]'
+              }`}
+            >
+              {adminCloudStatus === 'needs_verification' ? (
+                <>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-[#3B0A2A]">
+                      1-Time Owner Email Verification Sent (No Google Sign-In Needed)
+                    </p>
+                    <p className="text-xs text-[#574F4B] leading-relaxed">
+                      Open your Gmail (<span className="font-semibold">shopykarttt@gmail.com</span>) and tap the verification link once, then tap <strong>I Verified — Activate Sync</strong>. After this, your password controls everything permanently.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void refreshAdminVerification()}
+                      className="royal-sheen inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold text-white bg-[#BE185D] hover:bg-[#9D174D] rounded-lg whitespace-nowrap"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>I Verified — Activate Sync</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void resendAdminVerification()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium text-[#3B0A2A] bg-white border border-[#E5CAD7] hover:border-[#BE185D] rounded-lg whitespace-nowrap"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>Resend Link</span>
+                    </button>
+                  </div>
+                </>
+              ) : adminCloudStatus === 'needs_password_link' ? (
+                <>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-[#3B0A2A]">
+                      Attach Your Admin Password to Cloud Sync (1-Time)
+                    </p>
+                    <p className="text-xs text-[#574F4B] leading-relaxed">
+                      Tap below to send a 1-time password link to{' '}
+                      <span className="font-semibold">shopykarttt@gmail.com</span>, set your admin
+                      password there, and password-only cloud control will work everywhere without
+                      Google Sign-In.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void sendAdminPasswordLink()}
+                    className="royal-sheen inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold text-white bg-[#BE185D] hover:bg-[#9D174D] rounded-lg whitespace-nowrap shrink-0"
+                  >
+                    <KeyRound className="w-4 h-4" />
+                    <span>Send Password Setup Link</span>
+                  </button>
+                </>
+              ) : adminCloudStatus === 'needs_email_provider' ? (
+                <>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-[#3B0A2A]">
+                      Enable Password Login in Firebase Console Once (No Google Needed)
+                    </p>
+                    <p className="text-xs text-[#574F4B] leading-relaxed">
+                      Turn ON <strong>Email/Password</strong> once in Firebase Console &rarr; Authentication &rarr; Sign-in method, then re-enter your Admin Password below to publish all photos &amp; edits live to customers.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <a
+                      href="https://console.firebase.google.com/project/studio-9409412291-7e891/authentication/providers"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#3B0A2A] bg-white border border-[#E5CAD7] hover:border-[#BE185D] rounded-lg whitespace-nowrap"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#BE185D]" />
+                      <span>Open Firebase Auth</span>
+                    </a>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!syncPasswordInput.trim()) return;
+                        setSyncBusy(true);
+                        const res = await connectAdminCloudWithPassword(syncPasswordInput);
+                        setSyncBusy(false);
+                        if (res.ok) setSyncPasswordInput('');
+                      }}
+                      className="flex items-center gap-2"
+                    >
+                      <input
+                        type="password"
+                        value={syncPasswordInput}
+                        onChange={(e) => setSyncPasswordInput(e.target.value)}
+                        placeholder="Admin Password"
+                        className="w-36 px-3 py-2 text-xs bg-white border border-[#E5CAD7] rounded-lg focus:outline-none focus:border-[#BE185D]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={syncBusy}
+                        className="px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white bg-[#BE185D] hover:bg-[#9D174D] rounded-lg whitespace-nowrap disabled:opacity-60"
+                      >
+                        {syncBusy ? 'Verifying...' : 'Activate Sync'}
+                      </button>
+                    </form>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-[#3B0A2A]">
+                      {pendingCloudSync
+                        ? 'Unsynced Photos / Edits — Confirm Password to Publish Live'
+                        : 'Activate Password-Only Live Customer Sync'}
+                    </p>
+                    <p className="text-xs text-[#574F4B] leading-relaxed">
+                      Enter your Admin Password once to connect live cloud sync so all uploaded photos, prices, and lehenga dates appear on every customer phone automatically.
+                    </p>
+                  </div>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!syncPasswordInput.trim()) return;
+                      setSyncBusy(true);
+                      const res = await connectAdminCloudWithPassword(syncPasswordInput);
+                      setSyncBusy(false);
+                      if (res.ok) setSyncPasswordInput('');
+                    }}
+                    className="flex items-center gap-2 shrink-0"
+                  >
+                    <input
+                      type="password"
+                      value={syncPasswordInput}
+                      onChange={(e) => setSyncPasswordInput(e.target.value)}
+                      placeholder="Admin Password"
+                      className="w-40 px-3 py-2 text-xs bg-white border border-[#E5CAD7] rounded-lg focus:outline-none focus:border-[#BE185D]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={syncBusy}
+                      className="royal-sheen inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold text-white bg-[#BE185D] hover:bg-[#9D174D] rounded-lg whitespace-nowrap disabled:opacity-60"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>{syncBusy ? 'Syncing...' : 'Verify Password'}</span>
+                    </button>
+                  </form>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Section Viewport */}
           <div className="p-5 sm:p-8">
