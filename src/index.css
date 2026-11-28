@@ -3,22 +3,27 @@
 @theme {
   --font-serif: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --color-royal-pink: #BE185D;
+  --color-royal-pink: #C81E68;
   --color-royal-pink-dark: #9D174D;
-  --color-royal-blush: #FDF2F8;
-  --color-royal-gold: #B88A32;
-  --color-royal-gold-light: #E8D5AE;
-  --color-royal-onyx: #121215;
-  --color-royal-alabaster: #FAF8F6;
-  --color-royal-stone: #EFEAE6;
+  --color-royal-blush: #FFF1F6;
+  --color-royal-gold: #C98A1A;
+  --color-royal-gold-light: #FDE68A;
+  --color-royal-plum: #3B0A2A;
+  --color-royal-onyx: #2A0F20;
+  --color-royal-alabaster: #FFF9FB;
+  --color-royal-stone: #F7E8EF;
 }
 
 @layer base {
-  html {
+  html,
+  body {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    color: #141416;
-    background-color: #FAF8F6;
+    color: #24101C;
+    background-color: #FFF9FB;
+    overflow-x: clip;
+    max-width: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, .font-display {

@@ -66,10 +66,53 @@ const STORAGE_KEYS = {
   testimonials: 'qm_testimonials_v1',
   settings: 'qm_studio_settings_v1',
   manualBlockedSlots: 'qm_manual_blocked_slots_v1',
-  adminUnlocked: 'qm_admin_unlocked_v1',
-  adminPinHash: 'qm_admin_pin_hash_v1',
+  adminPinHash: 'qm_admin_pass_hash_v2',
   priceInquiries: 'qm_price_inquiries_v1',
 };
+
+const DEFAULT_ADMIN_PASS_SHA256 =
+  'd0b595bd5ab08cf75e1263e09a33d2b45abc2282dc334c08c4dd2a140744a4b2';
+const DEFAULT_ADMIN_PASS_FB = 'fb_32cb6825';
+
+function safeHashEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function sanitizeUnavailableDates(dates?: string[]): string[] {
+  if (!Array.isArray(dates)) return [];
+  const valid = new Set<string>();
+  for (const d of dates) {
+    if (typeof d === 'string' && ISO_DATE_RE.test(d)) {
+      valid.add(d);
+    }
+  }
+  return Array.from(valid).sort().slice(0, 366);
+}
+
+function isAdminUrlRequested(): boolean {
+  if (typeof window === 'undefined' || APP_MODE !== 'combined') return false;
+  const hash = window.location.hash.toLowerCase();
+  const pathname = window.location.pathname.toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  return hash === '#admin' || pathname === '/admin' || params.has('admin');
+}
+
+const DEFAULT_WHATSAPP_PHONE = '918299076808';
+
+function normalizeWhatsAppPhone(raw?: string): string {
+  const digits = (raw ?? '').replace(/\D/g, '');
+  if (!digits || digits === '919876543210' || digits === '9876543210') {
+    return DEFAULT_WHATSAPP_PHONE;
+  }
+  return (digits.length === 10 ? `91${digits}` : digits).slice(0, 20);
+}
 
 const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   brandName: 'QUEENS MAKEOVER',
@@ -80,7 +123,7 @@ const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   promoCode: 'ROYAL15',
   promoDiscountPercent: 15,
   freeShippingThreshold: 1999,
-  whatsappPhone: '919876543210',
+  whatsappPhone: DEFAULT_WHATSAPP_PHONE,
   studioAddress: '14 Royal Arcade, Linking Road, Mumbai',
   studioHours: '07:00 AM – 09:00 PM',
   hidePrices: false,
@@ -158,7 +201,7 @@ function getInitialSeededAppointments(): MakeupAppointment[] {
       price: MAKEUP_PACKAGES[1].price,
       paidAmount: MAKEUP_PACKAGES[1].price,
       paymentPlan: 'Full Payment',
-      paymentMethod: 'UPI (GPay / PhonePe / Paytm)',
+      paymentMethod: 'Cash Only (Pay at Studio / Delivery)',
       status: 'Artist Assigned',
       customerName: 'Riya Sharma',
       customerPhone: '9820112233',
@@ -177,9 +220,9 @@ function getInitialSeededAppointments(): MakeupAppointment[] {
       date: tomorrow,
       timeSlot: '02:30 PM',
       price: MAKEUP_PACKAGES[0].price,
-      paidAmount: Math.round(MAKEUP_PACKAGES[0].price * 0.25),
-      paymentPlan: '25% Booking Advance',
-      paymentMethod: 'Credit / Debit Card',
+      paidAmount: MAKEUP_PACKAGES[0].price,
+      paymentPlan: 'Full Payment',
+      paymentMethod: 'Cash Only (Pay at Studio / Delivery)',
       status: 'Confirmed',
       customerName: 'Neha Verma',
       customerPhone: '9820445566',
@@ -200,7 +243,7 @@ function getInitialSeededAppointments(): MakeupAppointment[] {
       price: MAKEUP_PACKAGES[2].price,
       paidAmount: MAKEUP_PACKAGES[2].price,
       paymentPlan: 'Full Payment',
-      paymentMethod: 'UPI (GPay / PhonePe / Paytm)',
+      paymentMethod: 'Cash Only (Pay at Studio / Delivery)',
       status: 'Confirmed',
       customerName: 'Priya Nair',
       customerPhone: '9820778899',
@@ -229,7 +272,7 @@ function getInitialSeededLehengaBookings(): LehengaBooking[] {
       rentalDays: 3,
       endDate: addDaysISO(start, 2),
       totalAmount: LEHENGAS[4].rentalPrice + LEHENGAS[4].securityDeposit,
-      paymentMethod: 'UPI (GPay / PhonePe / Paytm)',
+      paymentMethod: 'Cash Only (Pay at Studio / Delivery)',
       status: 'Confirmed',
       customerName: 'Aarohi Kapoor',
       customerPhone: '9811223344',
@@ -352,6 +395,14 @@ interface StoreContextValue {
   addLehenga: (item: Omit<LehengaItem, 'id'>) => void;
   updateLehenga: (id: string, updates: Partial<LehengaItem>) => void;
   deleteLehenga: (id: string) => void;
+  toggleLehengaUnavailableDate: (lehengaId: string, dateISO: string) => void;
+  setLehengaUnavailableRange: (
+    lehengaId: string,
+    startDate: string,
+    endDate: string,
+    markUnavailable: boolean
+  ) => void;
+  clearLehengaUnavailableDates: (lehengaId: string, monthPrefix?: string) => void;
   updateLehengaBookingStatus: (bookingId: string, status: LehengaBooking['status']) => void;
   deleteLehengaBooking: (bookingId: string) => void;
 
@@ -364,6 +415,7 @@ interface StoreContextValue {
 
   // Admin CRUD: Testimonials & Customers
   users: CustomerUser[];
+  deleteCustomer: (customerId: string) => void;
   addTestimonial: (t: Omit<Testimonial, 'id'>) => void;
   deleteTestimonial: (id: string) => void;
 
@@ -407,7 +459,7 @@ interface StoreContextValue {
     lehengaId: string,
     startDate: string,
     rentalDays: number
-  ) => { available: boolean; conflictRange?: string };
+  ) => { available: boolean; conflictRange?: string; reason?: 'booked' | 'admin_unavailable' };
   bookLehenga: (
     input: BookLehengaInput
   ) => { ok: boolean; booking?: LehengaBooking; error?: string };
@@ -436,7 +488,7 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTab] = useState<AppTab>(() =>
-    APP_MODE === 'admin' ? 'admin' : 'home'
+    APP_MODE === 'admin' || isAdminUrlRequested() ? 'admin' : 'home'
   );
   const [fatalError, setFatalError] = useState<Error | null>(null);
 
@@ -462,16 +514,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [testimonials, setTestimonials] = useState<Testimonial[]>(() =>
     loadFromStorage<Testimonial[]>(STORAGE_KEYS.testimonials, TESTIMONIALS)
   );
-  const [studioSettings, setStudioSettings] = useState<StudioSettings>(() => ({
-    ...DEFAULT_STUDIO_SETTINGS,
-    ...loadFromStorage<Partial<StudioSettings>>(STORAGE_KEYS.settings, DEFAULT_STUDIO_SETTINGS),
-  }));
+  const [studioSettings, setStudioSettings] = useState<StudioSettings>(() => {
+    const saved = loadFromStorage<Partial<StudioSettings>>(
+      STORAGE_KEYS.settings,
+      DEFAULT_STUDIO_SETTINGS
+    );
+    return {
+      ...DEFAULT_STUDIO_SETTINGS,
+      ...saved,
+      whatsappPhone: normalizeWhatsAppPhone(saved.whatsappPhone),
+    };
+  });
   const [manualBlockedSlots, setManualBlockedSlots] = useState<Record<string, string[]>>(() =>
     loadFromStorage<Record<string, string[]>>(STORAGE_KEYS.manualBlockedSlots, {})
   );
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(() =>
-    loadFromStorage<boolean>(STORAGE_KEYS.adminUnlocked, false)
-  );
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(false);
   const [adminPinHash, setAdminPinHash] = useState<string | null>(() =>
     loadFromStorage<string | null>(STORAGE_KEYS.adminPinHash, null)
   );
@@ -570,9 +627,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(STORAGE_KEYS.manualBlockedSlots, JSON.stringify(manualBlockedSlots));
   }, [manualBlockedSlots]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.adminUnlocked, JSON.stringify(isAdminUnlocked));
-  }, [isAdminUnlocked]);
-  useEffect(() => {
     if (adminPinHash) {
       localStorage.setItem(STORAGE_KEYS.adminPinHash, JSON.stringify(adminPinHash));
     }
@@ -580,6 +634,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.priceInquiries, JSON.stringify(priceInquiries));
   }, [priceInquiries]);
+
+  // Listen for direct #admin URL navigation in combined web mode
+  useEffect(() => {
+    if (APP_MODE !== 'combined') return;
+    const onHashChange = () => {
+      if (isAdminUrlRequested()) {
+        setActiveTab('admin');
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -604,13 +670,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       if (emailMatchesOwner) {
         setIsCloudAdmin(true);
-        setIsAdminUnlocked(true);
       } else if (fbUser.emailVerified) {
         try {
           const adminDoc = await getDoc(doc(db, 'admins', fbUser.uid));
-          const granted = adminDoc.exists();
-          setIsCloudAdmin(granted);
-          if (granted) setIsAdminUnlocked(true);
+          setIsCloudAdmin(adminDoc.exists());
         } catch {
           setIsCloudAdmin(false);
         }
@@ -618,16 +681,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setIsCloudAdmin(false);
       }
 
-      // Ensure private user profile doc exists in Firestore
+      // Ensure private user profile doc exists in Firestore & sync registration directory for Admin
       if (fbUser.emailVerified) {
         const userRef = doc(db, 'users', fbUser.uid);
+        const safeName = (fbUser.displayName || 'Queens Guest').slice(0, 100);
+        const safeEmail = (fbUser.email || '').toLowerCase().slice(0, 160);
         try {
           const snap = await getDoc(userRef);
           if (!snap.exists()) {
             await setDoc(userRef, {
               id: fbUser.uid,
-              name: (fbUser.displayName || 'Queens Guest').slice(0, 100),
-              email: (fbUser.email || '').toLowerCase().slice(0, 160),
+              name: safeName,
+              email: safeEmail,
               phone: '',
               address: '',
               wishlist: wishlist.slice(0, 100),
@@ -635,6 +700,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
+            void setDoc(doc(db, 'customerRegistrations', fbUser.uid), {
+              id: fbUser.uid,
+              name: safeName,
+              phone: '',
+              email: safeEmail,
+              address: '',
+              authMethod: 'Google Sign-In',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
           }
         } catch (err) {
           reportFirestoreError(err, OperationType.WRITE, `users/${fbUser.uid}`);
@@ -668,7 +743,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             freeShippingThreshold: Number(
               d.freeShippingThreshold ?? DEFAULT_STUDIO_SETTINGS.freeShippingThreshold
             ),
-            whatsappPhone: String(d.whatsappPhone ?? DEFAULT_STUDIO_SETTINGS.whatsappPhone),
+            whatsappPhone: normalizeWhatsAppPhone(
+              String(d.whatsappPhone ?? DEFAULT_STUDIO_SETTINGS.whatsappPhone)
+            ),
             studioAddress: String(d.studioAddress ?? DEFAULT_STUDIO_SETTINGS.studioAddress),
             studioHours: String(d.studioHours ?? DEFAULT_STUDIO_SETTINGS.studioHours),
             hidePrices: Boolean(d.hidePrices ?? false),
@@ -903,12 +980,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
 
     let unsubUsers = () => {};
+    let unsubRegistrations = () => {};
     let unsubPriceInquiries = () => {};
     if (isCloudAdmin) {
+      let cloudUsersList: CustomerUser[] = [];
+      let cloudRegList: CustomerUser[] = [];
+
+      const mergeAllCustomers = () => {
+        setUsers((prevLocal) => {
+          const map = new Map<string, CustomerUser>();
+          for (const u of prevLocal) {
+            map.set(u.id, u);
+          }
+          for (const u of cloudRegList) {
+            const existing = map.get(u.id);
+            map.set(u.id, {
+              ...u,
+              passwordHash: existing?.passwordHash ?? '',
+            });
+          }
+          for (const u of cloudUsersList) {
+            const existing = map.get(u.id);
+            map.set(u.id, {
+              id: u.id,
+              name: u.name || existing?.name || 'Queens Guest',
+              email: u.email || existing?.email || '',
+              phone: u.phone || existing?.phone || '',
+              address: u.address || existing?.address || '',
+              passwordHash: existing?.passwordHash ?? '',
+              createdAt: u.createdAt || existing?.createdAt || new Date().toISOString(),
+              authMethod: u.authMethod ?? existing?.authMethod ?? 'Google Sign-In',
+            });
+          }
+          return Array.from(map.values()).sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt)
+          );
+        });
+      };
+
       unsubUsers = onSnapshot(
         collection(db, 'users'),
         (snap) => {
-          const list: CustomerUser[] = snap.docs.map((d) => {
+          cloudUsersList = snap.docs.map((d) => {
             const data = d.data();
             return {
               id: String(data.id ?? d.id),
@@ -918,11 +1031,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               address: String(data.address ?? ''),
               passwordHash: '',
               createdAt: toISOStringSafe(data.createdAt),
+              authMethod: 'Google Sign-In',
             };
           });
-          setUsers(list);
+          mergeAllCustomers();
         },
         (err) => reportFirestoreError(err, OperationType.LIST, 'users')
+      );
+
+      unsubRegistrations = onSnapshot(
+        collection(db, 'customerRegistrations'),
+        (snap) => {
+          cloudRegList = snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: String(data.id ?? d.id),
+              name: String(data.name ?? ''),
+              email: String(data.email ?? ''),
+              phone: String(data.phone ?? ''),
+              address: String(data.address ?? ''),
+              passwordHash: '',
+              createdAt: toISOStringSafe(data.createdAt),
+              authMethod:
+                data.authMethod === 'Google Sign-In' ? 'Google Sign-In' : 'Form Register',
+            };
+          });
+          mergeAllCustomers();
+        },
+        (err) => reportFirestoreError(err, OperationType.LIST, 'customerRegistrations')
       );
 
       unsubPriceInquiries = onSnapshot(
@@ -961,6 +1097,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unsubLehengaBookings();
       unsubOrders();
       unsubUsers();
+      unsubRegistrations();
       unsubPriceInquiries();
     };
   }, [authReady, firebaseUser, isCloudAdmin, reportFirestoreError]);
@@ -1085,16 +1222,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Admin Access & Settings Handlers
-  const unlockAdmin = async (pin: string) => {
-    const cleanPin = pin.trim();
-    if (!cleanPin) return { ok: false, error: 'Please enter the Admin PIN.' };
-    const candidateHash = await hashSecret(cleanPin);
-    const expectedHash = adminPinHash ?? (await hashSecret('2026'));
-    if (candidateHash !== expectedHash) {
-      return { ok: false, error: 'Invalid Admin PIN. Default studio PIN is 2026.' };
+  const unlockAdmin = async (password: string) => {
+    const cleanPassword = password.trim();
+    if (!cleanPassword) return { ok: false, error: 'Please enter the Admin Password.' };
+    const candidateHash = await hashSecret(cleanPassword);
+    const defaultHash = candidateHash.startsWith('fb_')
+      ? DEFAULT_ADMIN_PASS_FB
+      : DEFAULT_ADMIN_PASS_SHA256;
+    const expectedHash = adminPinHash ?? defaultHash;
+    if (!safeHashEqual(candidateHash, expectedHash)) {
+      return { ok: false, error: 'Incorrect password. Please try again.' };
     }
     setIsAdminUnlocked(true);
-    showToast('Admin Control Center unlocked');
+    showToast('Admin Panel unlocked');
     return { ok: true };
   };
 
@@ -1105,17 +1245,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateAdminPin = async (newPin: string) => {
     const clean = newPin.trim();
-    if (clean.length < 4) {
-      return { ok: false, error: 'Admin PIN must be at least 4 characters.' };
+    if (clean.length < 6) {
+      return { ok: false, error: 'Admin password must be at least 6 characters.' };
     }
     const hashed = await hashSecret(clean);
     setAdminPinHash(hashed);
-    showToast('Admin PIN updated securely');
+    showToast('Admin password updated securely');
     return { ok: true };
   };
 
   const updateStudioSettings = (updates: Partial<StudioSettings>) => {
-    const merged: StudioSettings = { ...studioSettings, ...updates };
+    const merged: StudioSettings = {
+      ...studioSettings,
+      ...updates,
+      whatsappPhone: normalizeWhatsAppPhone(
+        updates.whatsappPhone !== undefined ? updates.whatsappPhone : studioSettings.whatsappPhone
+      ),
+    };
     setStudioSettings(merged);
     if (isCloudAdmin) {
       void setDoc(doc(db, 'studioSettings', 'main'), {
@@ -1302,11 +1448,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Admin CRUD: Lehengas & Bookings
   const addLehenga = (item: Omit<LehengaItem, 'id'>) => {
     const cleanImageUrl = (item.imageUrl ?? '').trim().slice(0, 350000);
+    const cleanUnavailable = sanitizeUnavailableDates(item.unavailableDates);
     const created: LehengaItem = {
       ...item,
       id: `lhg-${Date.now()}`,
       featured: Boolean(item.featured),
       imageUrl: cleanImageUrl || undefined,
+      unavailableDates: cleanUnavailable,
     };
     setLehengas((prev) => [created, ...prev]);
     if (isCloudAdmin) {
@@ -1326,6 +1474,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         availabilityStatus: created.availabilityStatus,
         gallery: created.gallery.slice(0, 10),
         featured: Boolean(created.featured),
+        unavailableDates: cleanUnavailable,
         ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
       }).catch((err) =>
         reportFirestoreError(err, OperationType.CREATE, `lehengas/${created.id}`)
@@ -1339,10 +1488,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!current) return;
     const rawImg = updates.imageUrl !== undefined ? updates.imageUrl : current.imageUrl;
     const cleanImageUrl = (rawImg ?? '').trim().slice(0, 350000);
+    const cleanUnavailable = sanitizeUnavailableDates(
+      updates.unavailableDates !== undefined ? updates.unavailableDates : current.unavailableDates
+    );
     const updated: LehengaItem = {
       ...current,
       ...updates,
       imageUrl: cleanImageUrl || undefined,
+      unavailableDates: cleanUnavailable,
     };
     setLehengas((prev) => prev.map((l) => (l.id === id ? updated : l)));
     if (isCloudAdmin) {
@@ -1362,10 +1515,72 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         availabilityStatus: updated.availabilityStatus,
         gallery: updated.gallery.slice(0, 10),
         featured: Boolean(updated.featured),
+        unavailableDates: cleanUnavailable,
         ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
       }).catch((err) => reportFirestoreError(err, OperationType.UPDATE, `lehengas/${id}`));
     }
     showToast('Lehenga updated');
+  };
+
+  const toggleLehengaUnavailableDate = (lehengaId: string, dateISO: string) => {
+    if (!ISO_DATE_RE.test(dateISO)) return;
+    const target = lehengas.find((l) => l.id === lehengaId);
+    if (!target) return;
+    const currentDates = sanitizeUnavailableDates(target.unavailableDates);
+    const exists = currentDates.includes(dateISO);
+    const nextDates = exists
+      ? currentDates.filter((d) => d !== dateISO)
+      : [...currentDates, dateISO].sort();
+    updateLehenga(lehengaId, { unavailableDates: nextDates });
+    showToast(
+      exists
+        ? `${target.name} marked Available on ${dateISO}`
+        : `${target.name} marked Unavailable on ${dateISO}`
+    );
+  };
+
+  const setLehengaUnavailableRange = (
+    lehengaId: string,
+    startDate: string,
+    endDate: string,
+    markUnavailable: boolean
+  ) => {
+    if (!ISO_DATE_RE.test(startDate) || !ISO_DATE_RE.test(endDate)) return;
+    const target = lehengas.find((l) => l.id === lehengaId);
+    if (!target) return;
+    const [from, to] = startDate <= endDate ? [startDate, endDate] : [endDate, startDate];
+    const rangeDates: string[] = [];
+    let cursor = from;
+    for (let i = 0; i < 60 && cursor <= to; i++) {
+      rangeDates.push(cursor);
+      cursor = addDaysISO(cursor, 1);
+    }
+    const existingSet = new Set(sanitizeUnavailableDates(target.unavailableDates));
+    for (const d of rangeDates) {
+      if (markUnavailable) existingSet.add(d);
+      else existingSet.delete(d);
+    }
+    updateLehenga(lehengaId, { unavailableDates: Array.from(existingSet).sort() });
+    showToast(
+      markUnavailable
+        ? `Marked ${rangeDates.length} day(s) unavailable for ${target.name}`
+        : `Cleared ${rangeDates.length} day(s) for ${target.name}`
+    );
+  };
+
+  const clearLehengaUnavailableDates = (lehengaId: string, monthPrefix?: string) => {
+    const target = lehengas.find((l) => l.id === lehengaId);
+    if (!target) return;
+    const currentDates = sanitizeUnavailableDates(target.unavailableDates);
+    const nextDates = monthPrefix
+      ? currentDates.filter((d) => !d.startsWith(monthPrefix))
+      : [];
+    updateLehenga(lehengaId, { unavailableDates: nextDates });
+    showToast(
+      monthPrefix
+        ? `Cleared unavailable dates in ${monthPrefix} for ${target.name}`
+        : `Cleared all unavailable dates for ${target.name}`
+    );
   };
 
   const deleteLehenga = (id: string) => {
@@ -1541,6 +1756,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     showToast('Testimonial removed');
   };
 
+  const deleteCustomer = (customerId: string) => {
+    setUsers((prev) => prev.filter((u) => u.id !== customerId));
+    if (isCloudAdmin) {
+      void deleteDoc(doc(db, 'customerRegistrations', customerId)).catch(() => {});
+      void deleteDoc(doc(db, 'users', customerId)).catch(() => {});
+    }
+    showToast('Customer record removed');
+  };
+
   // Price Request Leads (Customer Submit -> Admin Live Inbox)
   const openPriceRequest = useCallback((target: PriceRequestTarget) => {
     setPriceRequestTarget(target);
@@ -1653,38 +1877,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     address,
     password,
   }) => {
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanPhone = phone.replace(/\D/g, '');
-    if (!name.trim()) return { ok: false, error: 'Please enter your full name.' };
-    if (!cleanEmail.includes('@')) return { ok: false, error: 'Please enter a valid email address.' };
+    const cleanName = name.trim().slice(0, 100);
+    const cleanEmail = email.trim().toLowerCase().slice(0, 160);
+    const cleanPhone = phone.replace(/\D/g, '').slice(0, 20);
+    const cleanAddress = address.trim().slice(0, 300);
+
+    if (!cleanName) return { ok: false, error: 'Please enter your full name.' };
+    if (cleanEmail && !cleanEmail.includes('@'))
+      return { ok: false, error: 'Please enter a valid email address (or leave it blank).' };
     if (cleanPhone.length < 10)
       return { ok: false, error: 'Please enter a valid 10-digit mobile number.' };
     if (password.length < 6)
       return { ok: false, error: 'Password must be at least 6 characters long.' };
 
     const exists = users.find(
-      (u) => u.email.toLowerCase() === cleanEmail || u.phone === cleanPhone
+      (u) =>
+        (cleanEmail && u.email && u.email.toLowerCase() === cleanEmail) ||
+        (cleanPhone.length >= 10 && u.phone === cleanPhone)
     );
     if (exists) {
       return {
         ok: false,
-        error: 'An account with this email or mobile number already exists. Please log in.',
+        error: 'An account with this mobile number or email already exists. Please log in.',
       };
     }
 
     const passwordHash = await hashSecret(password);
     const newUser: CustomerUser = {
       id: `usr_${Date.now()}`,
-      name: name.trim(),
+      name: cleanName,
       email: cleanEmail,
       phone: cleanPhone,
-      address: address.trim(),
+      address: cleanAddress,
       passwordHash,
       createdAt: new Date().toISOString(),
+      authMethod: 'Form Register',
     };
 
-    setUsers((prev) => [...prev, newUser]);
+    setUsers((prev) => [newUser, ...prev]);
     setSessionUserId(newUser.id);
+
+    // Sync customer contact details (NO passwordHash) to Firestore for Admin Panel visibility
+    void setDoc(doc(db, 'customerRegistrations', newUser.id), {
+      id: newUser.id,
+      name: newUser.name,
+      phone: newUser.phone,
+      email: newUser.email,
+      address: newUser.address,
+      authMethod: 'Form Register',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }).catch(() => {
+      // Graceful offline fallback — local registration still succeeds
+    });
+
     showToast(`Welcome to Queens Makeover, ${newUser.name.split(' ')[0]}`);
     return { ok: true };
   };
@@ -1693,12 +1939,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const trimmed = identifier.trim().toLowerCase();
     const digitsOnly = identifier.replace(/\D/g, '');
     const found = users.find(
-      (u) => u.email.toLowerCase() === trimmed || (digitsOnly.length >= 10 && u.phone === digitsOnly)
+      (u) =>
+        (trimmed && u.email && u.email.toLowerCase() === trimmed) ||
+        (digitsOnly.length >= 10 && u.phone === digitsOnly)
     );
     if (!found) {
       return {
         ok: false,
-        error: 'No account found with that email or mobile number. Try Continue with Google for cloud sync.',
+        error: 'No account found with that mobile number or email. Please register first.',
       };
     }
     const candidateHash = await hashSecret(password);
@@ -1727,17 +1975,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     address,
   }) => {
     if (!currentUser) return { ok: false, error: 'Please sign in first.' };
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanPhone = phone.replace(/\D/g, '');
-    if (!name.trim() || !cleanEmail.includes('@') || cleanPhone.length < 10) {
-      return { ok: false, error: 'Please provide a valid name, email, and 10-digit mobile number.' };
+    const cleanName = name.trim().slice(0, 100);
+    const cleanEmail = email.trim().toLowerCase().slice(0, 160);
+    const cleanPhone = phone.replace(/\D/g, '').slice(0, 20);
+    const cleanAddress = address.trim().slice(0, 300);
+    if (!cleanName || (cleanEmail && !cleanEmail.includes('@')) || cleanPhone.length < 10) {
+      return {
+        ok: false,
+        error: 'Please provide a valid name and 10-digit mobile number.',
+      };
     }
     if (firebaseUser && firebaseUser.emailVerified) {
       void updateDoc(doc(db, 'users', firebaseUser.uid), {
-        name: name.trim().slice(0, 100),
-        email: cleanEmail.slice(0, 160),
-        phone: cleanPhone.slice(0, 20),
-        address: address.trim().slice(0, 300),
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        address: cleanAddress,
         updatedAt: serverTimestamp(),
       }).catch((err) =>
         reportFirestoreError(err, OperationType.UPDATE, `users/${firebaseUser.uid}`)
@@ -1746,7 +1999,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setUsers((prev) =>
       prev.map((u) =>
         u.id === currentUser.id
-          ? { ...u, name: name.trim(), email: cleanEmail, phone: cleanPhone, address: address.trim() }
+          ? { ...u, name: cleanName, email: cleanEmail, phone: cleanPhone, address: cleanAddress }
           : u
       )
     );
@@ -1913,7 +2166,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     showToast(`Booking ${bookingId} cancelled and time slot released`);
   };
 
-  // Lehenga Availability & Booking
+  // Lehenga Availability & Booking (Checks both Customer Bookings & Admin Unavailable Calendar)
   const checkLehengaAvailability: StoreContextValue['checkLehengaAvailability'] = (
     lehengaId,
     startDate,
@@ -1922,6 +2175,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!startDate) return { available: true };
     const requestedEnd = addDaysISO(startDate, Math.max(rentalDays - 1, 0));
 
+    // 1. Check Admin Calendar Unavailable Dates
+    const lehenga = lehengas.find((l) => l.id === lehengaId);
+    const blockedDates = sanitizeUnavailableDates(lehenga?.unavailableDates);
+    const overlappingBlocked = blockedDates.filter(
+      (d) => d >= startDate && d <= requestedEnd
+    );
+    if (overlappingBlocked.length > 0) {
+      return {
+        available: false,
+        conflictRange: overlappingBlocked.join(', '),
+        reason: 'admin_unavailable',
+      };
+    }
+
+    // 2. Check Customer Rental Bookings
     const conflict = lehengaBookings.find((b) => {
       if (b.lehengaId !== lehengaId || b.mode !== 'rent' || b.status === 'Returned') return false;
       return startDate <= b.endDate && b.eventDate <= requestedEnd;
@@ -1931,6 +2199,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return {
         available: false,
         conflictRange: `${conflict.eventDate} to ${conflict.endDate}`,
+        reason: 'booked',
       };
     }
     return { available: true };
@@ -2274,6 +2543,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         addLehenga,
         updateLehenga,
         deleteLehenga,
+        toggleLehengaUnavailableDate,
+        setLehengaUnavailableRange,
+        clearLehengaUnavailableDates,
         updateLehengaBookingStatus,
         deleteLehengaBooking,
         addCosmeticProduct,
@@ -2282,6 +2554,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updateOrderStatus,
         deleteOrder,
         users,
+        deleteCustomer,
         addTestimonial,
         deleteTestimonial,
         currentUser,

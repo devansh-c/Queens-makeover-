@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Banknote,
   Calendar,
   CheckCircle2,
   Heart,
@@ -29,12 +30,7 @@ const LEHENGA_CATEGORIES: ('All' | LehengaCategory)[] = [
   'Haldi & Mehndi',
 ];
 
-const PAYMENT_METHODS: PaymentMethod[] = [
-  'UPI (GPay / PhonePe / Paytm)',
-  'Credit / Debit Card',
-  'Net Banking',
-  'Cash on Delivery / Studio Pay',
-];
+const CASH_PAYMENT_METHOD: PaymentMethod = 'Cash Only (Pay at Studio / Delivery)';
 
 export function LehengaCatalogView() {
   const {
@@ -63,17 +59,12 @@ export function LehengaCatalogView() {
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [eventDate, setEventDate] = useState(() => getTomorrowISO(5));
   const [rentalDays, setRentalDays] = useState<number>(3);
-  const [availabilityChecked, setAvailabilityChecked] = useState<{
-    checked: boolean;
-    available: boolean;
-    message: string;
-  } | null>(null);
 
   const [customerName, setCustomerName] = useState(currentUser?.name ?? '');
   const [customerPhone, setCustomerPhone] = useState(currentUser?.phone ?? '');
   const [customerEmail, setCustomerEmail] = useState(currentUser?.email ?? '');
   const [address, setAddress] = useState(currentUser?.address ?? '');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(PAYMENT_METHODS[0]);
+  const paymentMethod: PaymentMethod = CASH_PAYMENT_METHOD;
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<LehengaBooking | null>(null);
 
@@ -94,7 +85,6 @@ export function LehengaCatalogView() {
     setSelectedSize(item.sizes.includes('M') ? 'M' : item.sizes[0]);
     setEventDate(getTomorrowISO(5));
     setRentalDays(3);
-    setAvailabilityChecked(null);
     setFormError(null);
     setConfirmedBooking(null);
   };
@@ -113,32 +103,41 @@ export function LehengaCatalogView() {
     });
   }, [categoryFilter, searchTerm, lehengas]);
 
-  const handleCheckAvailability = () => {
-    if (!activeLehenga) return;
-    if (!eventDate) {
-      setAvailabilityChecked({
-        checked: true,
-        available: false,
-        message: 'Please choose an event date first.',
-      });
-      return;
-    }
-    const result = checkLehengaAvailability(activeLehenga.id, eventDate, rentalDays);
+  const liveActiveLehenga = useMemo(() => {
+    if (!activeLehenga) return null;
+    return lehengas.find((l) => l.id === activeLehenga.id) ?? activeLehenga;
+  }, [activeLehenga, lehengas]);
+
+  const upcomingUnavailableDates = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return (liveActiveLehenga?.unavailableDates ?? []).filter((d) => d >= today);
+  }, [liveActiveLehenga]);
+
+  const liveAvailability = useMemo(() => {
+    if (!liveActiveLehenga || bookingMode !== 'rent' || !eventDate) return null;
+    const result = checkLehengaAvailability(liveActiveLehenga.id, eventDate, rentalDays);
     if (result.available) {
       const endISO = addDaysISO(eventDate, rentalDays - 1);
-      setAvailabilityChecked({
-        checked: true,
+      return {
         available: true,
-        message: `Available from ${formatDisplayDate(eventDate)} to ${formatDisplayDate(endISO)} (${rentalDays} days). Ready for reservation.`,
-      });
-    } else {
-      setAvailabilityChecked({
-        checked: true,
-        available: false,
-        message: `Not available: Already reserved for ${result.conflictRange}. Please select different dates.`,
-      });
+        message: `Available from ${formatDisplayDate(eventDate)} to ${formatDisplayDate(endISO)} (${rentalDays} days)!`,
+      };
     }
-  };
+    if (result.reason === 'admin_unavailable' && result.conflictRange) {
+      const formatted = result.conflictRange
+        .split(', ')
+        .map((d) => formatDisplayDate(d))
+        .join(', ');
+      return {
+        available: false,
+        message: `Unavailable on ${formatted} (marked unavailable by studio). Please pick another date.`,
+      };
+    }
+    return {
+      available: false,
+      message: `Already booked for ${result.conflictRange}. Please pick another date.`,
+    };
+  }, [liveActiveLehenga, bookingMode, eventDate, rentalDays, checkLehengaAvailability]);
 
   const computedTotal = useMemo(() => {
     if (!activeLehenga) return 0;
@@ -157,13 +156,17 @@ export function LehengaCatalogView() {
     setFormError(null);
 
     if (!customerName.trim() || customerPhone.replace(/\D/g, '').length < 10) {
-      setFormError('Please provide your full name and a valid 10-digit mobile number.');
+      setFormError('Please enter your name and 10-digit mobile number.');
       return;
     }
-    if (!customerEmail.includes('@') || !address.trim()) {
-      setFormError('Please enter your email address and delivery/fitting address.');
+    if (!address.trim()) {
+      setFormError('Please enter your city or delivery address.');
       return;
     }
+
+    const safeEmail = customerEmail.trim().includes('@')
+      ? customerEmail.trim()
+      : `${customerPhone.replace(/\D/g, '').slice(-10)}@queensmakeover.in`;
 
     const colorOption = activeLehenga.colors[selectedColorIdx] ?? activeLehenga.colors[0];
     const res = bookLehenga({
@@ -176,7 +179,7 @@ export function LehengaCatalogView() {
       rentalDays,
       customerName,
       customerPhone,
-      customerEmail,
+      customerEmail: safeEmail,
       address,
       paymentMethod,
     });
@@ -190,36 +193,35 @@ export function LehengaCatalogView() {
   };
 
   return (
-    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-28 lg:pb-16">
-      {/* Header */}
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 lg:pb-16">
+      {/* Colorful Gold & Rose Header Banner */}
       <motion.div
-        initial={{ opacity: 0, y: 14 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: ROYAL_EASE }}
-        className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E7DFD8] pb-6"
+        transition={{ duration: 0.4, ease: ROYAL_EASE }}
+        className="flex flex-col md:flex-row md:items-end justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#FEF3C7] via-[#FFF7ED] to-[#FCE7F3]/75 border border-[#FCD34D]/60 p-6 sm:p-8"
       >
         <div>
-          <p className="text-xs tracking-[0.18em] uppercase text-[#B88A32] font-medium">
-            Bridal Lehenga Vault
+          <p className="text-xs tracking-[0.16em] uppercase text-[#B45309] font-semibold">
+            Bridal Lehenga Collection
           </p>
-          <h1 className="mt-1.5 font-serif text-3xl sm:text-5xl font-semibold text-[#121215]">
-            Rent or Purchase Royal Couture
+          <h1 className="mt-1 font-serif text-3xl sm:text-5xl font-bold text-[#3B0A2A]">
+            Rent or Buy Royal Lehengas
           </h1>
-          <p className="mt-2.5 text-sm sm:text-base text-[#574F4B] max-w-2xl">
-            Inspect multi-angle embroidery details, verify live event date availability, and reserve
-            bespoke bridal lehengas for rent or ownership.
+          <p className="mt-2 text-sm sm:text-base text-[#6B4A5B] max-w-2xl">
+            Pick your favorite bridal or party lehenga, select your event date, and book in one easy
+            screen.
           </p>
         </div>
 
         <motion.button
           type="button"
-          whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.96 }}
           onClick={() => setShowHistory((prev) => !prev)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium border border-[#D8CEC6] bg-white hover:border-[#121215] rounded-md whitespace-nowrap self-start md:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-semibold text-[#3B0A2A] border border-[#F59E0B]/40 bg-white hover:border-[#B45309] rounded-xl whitespace-nowrap self-start md:self-auto shadow-xs"
         >
-          <History className="w-4 h-4 text-[#BE185D]" />
-          <span>Booking History ({userLehengaBookings.length})</span>
+          <History className="w-4 h-4 text-[#C81E68]" />
+          <span>My Lehengas ({userLehengaBookings.length})</span>
         </motion.button>
       </motion.div>
 
@@ -289,10 +291,10 @@ export function LehengaCatalogView() {
         )}
       </AnimatePresence>
 
-      {/* Filter & Search Bar with Sliding Pill */}
-      <div className="mt-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Colorful Filter & Search Bar */}
+      <div className="mt-6 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="overflow-x-auto no-scrollbar">
-          <div className="inline-flex items-center gap-1 p-1 bg-[#F2ECE7] rounded-lg">
+          <div className="inline-flex items-center gap-1.5 p-1.5 bg-[#FEF3C7]/70 border border-[#FCD34D]/60 rounded-xl">
             {LEHENGA_CATEGORIES.map((cat) => {
               const isActive = categoryFilter === cat;
               return (
@@ -300,15 +302,15 @@ export function LehengaCatalogView() {
                   key={cat}
                   type="button"
                   onClick={() => setCategoryFilter(cat)}
-                  className={`relative px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    isActive ? 'text-[#BE185D]' : 'text-[#574F4B] hover:text-[#121215]'
+                  className={`relative px-3.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                    isActive ? 'text-white' : 'text-[#78350F] hover:text-[#451A03]'
                   }`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="lehengaCatPill"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 bg-white rounded-md shadow-xs"
+                      className="absolute inset-0 bg-gradient-to-r from-[#B45309] to-[#D97706] rounded-lg shadow-xs"
                     />
                   )}
                   <span className="relative z-10">{cat}</span>
@@ -319,13 +321,13 @@ export function LehengaCatalogView() {
         </div>
 
         <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-[#8C817A] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#B45309] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search embroidery, silk, bridal..."
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+            placeholder="Search bridal, silk, gold..."
+            className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border border-[#FCD34D]/80 rounded-xl focus:outline-none focus:border-[#B45309]"
           />
         </div>
       </div>
@@ -349,8 +351,8 @@ export function LehengaCatalogView() {
                   delay: Math.min(idx * 0.05, 0.25),
                   ease: ROYAL_EASE,
                 }}
-                whileHover={{ y: -6 }}
-                className="group bg-white border border-[#E7DFD8] hover:border-[#B88A32]/70 hover:shadow-lg transition-shadow duration-300 flex flex-col"
+                whileHover={{ y: -5 }}
+                className="group bg-white rounded-2xl border border-[#FDE68A]/90 hover:border-[#D97706] hover:shadow-lg transition-all duration-300 flex flex-col overflow-hidden"
               >
                 <div className="relative overflow-hidden">
                   <button
@@ -419,13 +421,13 @@ export function LehengaCatalogView() {
 
                   {hidePrices ? (
                     <>
-                      <div className="mt-5 pt-4 border-t border-[#F0E9E3]">
-                        <p className="text-[11px] text-[#786E68]">Rent &amp; Couture Purchase</p>
-                        <p className="text-sm font-semibold text-[#B88A32] mt-0.5">
+                      <div className="mt-4 pt-3.5 border-t border-[#FEF3C7]">
+                        <p className="text-[11px] text-[#7A596B]">Rent &amp; Buy</p>
+                        <p className="text-sm font-semibold text-[#B45309] mt-0.5">
                           Price on Request
                         </p>
                       </div>
-                      <div className="mt-5 grid grid-cols-2 gap-2.5">
+                      <div className="mt-4 grid grid-cols-2 gap-2.5">
                         <motion.button
                           type="button"
                           whileTap={{ scale: 0.96 }}
@@ -438,15 +440,15 @@ export function LehengaCatalogView() {
                               itemImageUrl: lehenga.imageUrl,
                             })
                           }
-                          className="royal-sheen py-2.5 px-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md"
+                          className="royal-sheen py-2.5 px-3 min-h-[44px] text-xs font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all rounded-xl"
                         >
-                          Request for Price
+                          Request Price
                         </motion.button>
                         <motion.button
                           type="button"
                           whileTap={{ scale: 0.96 }}
                           onClick={() => openLehengaDetail(lehenga, 'rent')}
-                          className="py-2.5 px-3 text-xs font-medium text-[#121215] border border-[#121215] hover:bg-[#121215] hover:text-white transition-colors rounded-md"
+                          className="py-2.5 px-3 min-h-[44px] text-xs font-semibold text-[#7C2D12] bg-[#FEF3C7] hover:bg-[#FDE68A] transition-colors rounded-xl"
                         >
                           View Details
                         </motion.button>
@@ -454,37 +456,37 @@ export function LehengaCatalogView() {
                     </>
                   ) : (
                     <>
-                      <div className="mt-5 pt-4 border-t border-[#F0E9E3] grid grid-cols-2 gap-3 tabular-nums">
+                      <div className="mt-4 pt-3.5 border-t border-[#FEF3C7] grid grid-cols-2 gap-3 tabular-nums">
                         <div>
-                          <p className="text-[11px] text-[#786E68]">Rent (3 Days)</p>
-                          <p className="text-base font-semibold text-[#BE185D]">
+                          <p className="text-[11px] text-[#7A596B]">Rent (3 Days)</p>
+                          <p className="text-base font-bold text-[#C81E68]">
                             {formatINR(lehenga.rentalPrice)}
                           </p>
                         </div>
                         <div>
-                          <p className="text-[11px] text-[#786E68]">Buy Couture</p>
-                          <p className="text-base font-semibold text-[#121215]">
+                          <p className="text-[11px] text-[#7A596B]">Buy Price</p>
+                          <p className="text-base font-bold text-[#3B0A2A]">
                             {formatINR(lehenga.purchasePrice)}
                           </p>
                         </div>
                       </div>
 
-                      <div className="mt-5 grid grid-cols-2 gap-2.5">
+                      <div className="mt-4 grid grid-cols-2 gap-2.5">
                         <motion.button
                           type="button"
                           whileTap={{ scale: 0.96 }}
                           onClick={() => openLehengaDetail(lehenga, 'rent')}
-                          className="royal-sheen py-2.5 px-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md"
+                          className="royal-sheen py-2.5 px-3 min-h-[44px] text-xs font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all rounded-xl"
                         >
-                          Rent Lehenga
+                          Rent Now
                         </motion.button>
                         <motion.button
                           type="button"
                           whileTap={{ scale: 0.96 }}
                           onClick={() => openLehengaDetail(lehenga, 'buy')}
-                          className="py-2.5 px-3 text-xs font-medium text-[#121215] border border-[#121215] hover:bg-[#121215] hover:text-white transition-colors rounded-md"
+                          className="py-2.5 px-3 min-h-[44px] text-xs font-semibold text-[#7C2D12] bg-[#FEF3C7] hover:bg-[#D97706] hover:text-white transition-colors rounded-xl"
                         >
-                          Buy Lehenga
+                          Buy Now
                         </motion.button>
                       </div>
                     </>
@@ -741,10 +743,7 @@ export function LehengaCatalogView() {
                           <button
                             key={mode}
                             type="button"
-                            onClick={() => {
-                              setBookingMode(mode);
-                              setAvailabilityChecked(null);
-                            }}
+                            onClick={() => setBookingMode(mode)}
                             className={`relative py-2.5 px-3 rounded-md text-xs font-semibold transition-colors ${
                               isActive
                                 ? mode === 'rent'
@@ -834,10 +833,7 @@ export function LehengaCatalogView() {
                                 required
                                 min={getTomorrowISO(1)}
                                 value={eventDate}
-                                onChange={(e) => {
-                                  setEventDate(e.target.value);
-                                  setAvailabilityChecked(null);
-                                }}
+                                onChange={(e) => setEventDate(e.target.value)}
                                 className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#DDD4CC] rounded-md tabular-nums focus:outline-none focus:border-[#BE185D]"
                               />
                             </div>
@@ -854,10 +850,7 @@ export function LehengaCatalogView() {
                                     key={days}
                                     type="button"
                                     whileTap={{ scale: 0.94 }}
-                                    onClick={() => {
-                                      setRentalDays(days);
-                                      setAvailabilityChecked(null);
-                                    }}
+                                    onClick={() => setRentalDays(days)}
                                     className={`py-2 text-xs font-medium rounded-md border tabular-nums ${
                                       rentalDays === days
                                         ? 'bg-[#BE185D] border-[#BE185D] text-white'
@@ -872,63 +865,57 @@ export function LehengaCatalogView() {
                           )}
                         </div>
 
-                        {bookingMode === 'rent' && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                            {hidePrices ? (
-                              <span className="text-[11px] text-[#6B625D]">
-                                Check live availability for your event dates
-                              </span>
+                        {bookingMode === 'rent' && !hidePrices && (
+                          <p className="text-[11px] text-[#6B4A5B]">
+                            Includes refundable deposit of{' '}
+                            <strong className="text-[#3B0A2A] tabular-nums">
+                              {formatINR(activeLehenga.securityDeposit)}
+                            </strong>
+                          </p>
+                        )}
+
+                        {liveAvailability && (
+                          <div
+                            className={`flex items-start gap-2 text-xs px-3 py-2 rounded-xl border ${
+                              liveAvailability.available
+                                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                                : 'bg-[#FCE7F3] border-[#FBCFE8] text-[#9D174D]'
+                            }`}
+                          >
+                            {liveAvailability.available ? (
+                              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                             ) : (
-                              <span className="text-[11px] text-[#6B625D]">
-                                Includes refundable security deposit of{' '}
-                                <strong className="text-[#121215] tabular-nums">
-                                  {formatINR(activeLehenga.securityDeposit)}
-                                </strong>
-                              </span>
+                              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                             )}
-                            <motion.button
-                              type="button"
-                              whileTap={{ scale: 0.95 }}
-                              onClick={handleCheckAvailability}
-                              className="px-3.5 py-1.5 text-xs font-medium text-[#121215] bg-white border border-[#121215] hover:bg-[#121215] hover:text-white rounded-md transition-colors"
-                            >
-                              Check Availability
-                            </motion.button>
+                            <span>{liveAvailability.message}</span>
                           </div>
                         )}
 
-                        <AnimatePresence>
-                          {availabilityChecked && (
-                            <motion.div
-                              initial={{ opacity: 0, y: -6 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -6 }}
-                              className={`flex items-start gap-2 text-xs px-3 py-2 rounded-md border ${
-                                availabilityChecked.available
-                                  ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
-                                  : 'bg-[#FDF2F8] border-[#FBCFE8] text-[#9D174D]'
-                              }`}
-                            >
-                              {availabilityChecked.available ? (
-                                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                              ) : (
-                                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                              )}
-                              <span>{availabilityChecked.message}</span>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
+                        {upcomingUnavailableDates.length > 0 && (
+                          <div className="pt-1 text-[11px] text-[#9D174D]">
+                            <span className="font-semibold">Unavailable dates: </span>
+                            <span className="tabular-nums">
+                              {upcomingUnavailableDates
+                                .slice(0, 6)
+                                .map(formatDisplayDate)
+                                .join(' · ')}
+                              {upcomingUnavailableDates.length > 6
+                                ? ` (+${upcomingUnavailableDates.length - 6} more)`
+                                : ''}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {hidePrices ? (
-                        <div className="pt-3 border-t border-[#EFE8E2] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="pt-3 border-t border-[#F3DCE6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div>
-                            <p className="text-[11px] text-[#786E68]">
+                            <p className="text-[11px] text-[#7A596B]">
                               {bookingMode === 'rent'
                                 ? `Rental Inquiry (${rentalDays} days · Size ${selectedSize})`
-                                : `Couture Purchase Inquiry (Size ${selectedSize})`}
+                                : `Purchase Inquiry (Size ${selectedSize})`}
                             </p>
-                            <p className="text-base font-semibold text-[#B88A32]">
+                            <p className="text-base font-semibold text-[#B45309]">
                               Price on Request
                             </p>
                           </div>
@@ -949,7 +936,7 @@ export function LehengaCatalogView() {
                                 itemImageUrl: target.imageUrl,
                               });
                             }}
-                            className="royal-sheen inline-flex items-center justify-center gap-2 px-6 py-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md whitespace-nowrap"
+                            className="royal-sheen inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[46px] text-xs font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all rounded-xl whitespace-nowrap"
                           >
                             <ShieldCheck className="w-4 h-4" />
                             <span>Request for Price</span>
@@ -963,8 +950,8 @@ export function LehengaCatalogView() {
                               required
                               value={customerName}
                               onChange={(e) => setCustomerName(e.target.value)}
-                              placeholder="Full Name *"
-                              className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                              placeholder="Your Full Name *"
+                              className="px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl focus:outline-none focus:border-[#C81E68]"
                             />
                             <input
                               type="tel"
@@ -972,27 +959,15 @@ export function LehengaCatalogView() {
                               value={customerPhone}
                               onChange={(e) => setCustomerPhone(e.target.value)}
                               placeholder="10-digit Mobile Number *"
-                              className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md tabular-nums focus:outline-none focus:border-[#BE185D]"
+                              className="px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl tabular-nums focus:outline-none focus:border-[#C81E68]"
                             />
                             <input
                               type="email"
-                              required
                               value={customerEmail}
                               onChange={(e) => setCustomerEmail(e.target.value)}
-                              placeholder="Email Address *"
-                              className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                              placeholder="Email (Optional)"
+                              className="sm:col-span-2 px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl focus:outline-none focus:border-[#C81E68]"
                             />
-                            <select
-                              value={paymentMethod}
-                              onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                              className="px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                            >
-                              {PAYMENT_METHODS.map((m) => (
-                                <option key={m} value={m}>
-                                  {m}
-                                </option>
-                              ))}
-                            </select>
                           </div>
 
                           <input
@@ -1000,9 +975,23 @@ export function LehengaCatalogView() {
                             required
                             value={address}
                             onChange={(e) => setAddress(e.target.value)}
-                            placeholder="Delivery / Studio Trial Address *"
-                            className="w-full px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                            placeholder="Your City / Delivery Address *"
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl focus:outline-none focus:border-[#C81E68]"
                           />
+
+                          <div className="rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] p-3 flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-lg bg-[#15803D] text-white flex items-center justify-center shrink-0">
+                              <Banknote className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-[#14532D]">
+                                Cash Only — Pay at Studio / Delivery
+                              </p>
+                              <p className="text-[11px] text-[#166534]">
+                                No online payment required. Pay in cash at studio fitting or delivery.
+                              </p>
+                            </div>
+                          </div>
 
                           {formError && (
                             <motion.p
@@ -1033,12 +1022,20 @@ export function LehengaCatalogView() {
                             </div>
                             <motion.button
                               type="submit"
+                              disabled={
+                                bookingMode === 'rent' &&
+                                Boolean(liveAvailability && !liveAvailability.available)
+                              }
                               whileHover={{ scale: 1.02 }}
                               whileTap={{ scale: 0.96 }}
-                              className="royal-sheen inline-flex items-center justify-center gap-2 px-6 py-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md whitespace-nowrap"
+                              className="royal-sheen inline-flex items-center justify-center gap-2 px-6 py-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] disabled:opacity-45 disabled:cursor-not-allowed transition-colors rounded-md whitespace-nowrap"
                             >
                               <ShieldCheck className="w-4 h-4" />
-                              <span>{bookingMode === 'rent' ? 'Book Now' : 'Confirm Purchase'}</span>
+                              <span>
+                                {bookingMode === 'rent'
+                                  ? 'Book Now (Cash)'
+                                  : 'Confirm Order (Cash)'}
+                              </span>
                             </motion.button>
                           </div>
                         </>

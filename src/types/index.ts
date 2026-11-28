@@ -24,11 +24,7 @@ export interface MakeupPackage {
   imageUrl?: string;
 }
 
-export type PaymentMethod =
-  | 'UPI (GPay / PhonePe / Paytm)'
-  | 'Credit / Debit Card'
-  | 'Net Banking'
-  | 'Cash on Delivery / Studio Pay';
+export type PaymentMethod = 'Cash Only (Pay at Studio / Delivery)';
 
 export interface MakeupAppointment {
   bookingId: string;
@@ -83,6 +79,7 @@ export interface LehengaItem {
   gallery: LehengaGallerySlide[];
   featured?: boolean;
   imageUrl?: string;
+  unavailableDates?: string[];
 }
 
 export interface LehengaBooking {
@@ -186,6 +183,7 @@ export interface CustomerUser {
   phone: string;
   address: string;
   passwordHash: string;
+  authMethod?: 'Form Register' | 'Google Sign-In';
   createdAt: string;
 }
 

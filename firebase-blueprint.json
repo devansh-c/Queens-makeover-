@@ -60,7 +60,8 @@
         "availabilityStatus": { "type": "string", "enum": ["Available", "Limited Dates", "Made to Order"] },
         "gallery": { "type": "array" },
         "featured": { "type": "boolean" },
-        "imageUrl": { "type": "string", "maxLength": 350000 }
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "unavailableDates": { "type": "array", "description": "Sorted ISO YYYY-MM-DD dates marked unavailable by admin." }
       },
       "required": ["id", "name", "category", "description", "fabric", "embroidery", "sizes", "colors", "rentalPrice", "extraDayPrice", "purchasePrice", "securityDeposit", "availabilityStatus", "gallery"]
     },
@@ -247,6 +248,22 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["inquiryId", "itemType", "itemId", "itemName", "itemCategory", "customerName", "customerPhone", "customerEmail", "eventDate", "notes", "status", "adminNote", "createdAt", "updatedAt"]
+    },
+    "CustomerRegistration": {
+      "title": "CustomerRegistration",
+      "description": "Registered customer contact details submitted on sign-up/login for admin directory visibility (no passwords stored).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "authMethod": { "type": "string", "enum": ["Form Register", "Google Sign-In"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "phone", "email", "address", "authMethod", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -297,6 +314,10 @@
     "/priceInquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/PriceInquiry" },
       "description": "Private customer price request leads readable and manageable strictly by verified admins."
+    },
+    "/customerRegistrations/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerRegistration" },
+      "description": "Write-only customer registration directory readable and manageable strictly by verified admins."
     }
   }
 }

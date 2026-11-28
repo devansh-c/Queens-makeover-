@@ -101,7 +101,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'name', 'category', 'description', 'fabric', 'embroidery',
           'sizes', 'colors', 'rentalPrice', 'extraDayPrice', 'purchasePrice',
-          'securityDeposit', 'availabilityStatus', 'gallery', 'featured', 'imageUrl'
+          'securityDeposit', 'availabilityStatus', 'gallery', 'featured', 'imageUrl',
+          'unavailableDates'
         ]) &&
         data.id is string && data.id == lehengaId && isValidId(data.id) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
@@ -118,7 +119,8 @@ service cloud.firestore {
         data.availabilityStatus in ['Available', 'Limited Dates', 'Made to Order'] &&
         data.gallery is list && data.gallery.size() >= 1 && data.gallery.size() <= 10 && data.gallery[0] is map &&
         (!('featured' in data) || data.featured is bool) &&
-        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000));
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000)) &&
+        (!('unavailableDates' in data) || (data.unavailableDates is list && data.unavailableDates.size() <= 366 && (data.unavailableDates.size() == 0 || (data.unavailableDates[0] is string && data.unavailableDates[0].size() == 10))));
     }
 
     function isValidCosmeticProduct(data, productId) {
@@ -325,6 +327,23 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidCustomerRegistration(data, customerId) {
+      return data.keys().hasAll([
+          'id', 'name', 'phone', 'email', 'address', 'authMethod', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'phone', 'email', 'address', 'authMethod', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == customerId && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.address is string && data.address.size() <= 300 &&
+        data.authMethod in ['Form Register', 'Google Sign-In'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. Public Catalog & Storefront Configuration Collections
     match /studioSettings/{settingId} {
       allow get: if isValidId(settingId);
@@ -478,6 +497,20 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // 12. Customer Registration Directory (Write-Only Sign-Up Sync + Strict Admin-Only Read/Manage)
+    match /customerRegistrations/{customerId} {
+      allow get: if isValidId(customerId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(customerId) && isValidCustomerRegistration(incoming(), customerId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(customerId) && isValidCustomerRegistration(incoming(), customerId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(customerId);
     }
   }
 }

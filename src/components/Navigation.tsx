@@ -2,12 +2,12 @@ import React from 'react';
 import { motion } from 'motion/react';
 import {
   CalendarHeart,
+  Gem,
   Home,
   MessageCircle,
   ShoppingBag,
   Sparkles,
   User,
-  Gem,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { AppTab } from '../types';
@@ -22,8 +22,8 @@ const NAV_ITEMS: {
   { id: 'home', label: 'Home', mobileLabel: 'Home', icon: Home },
   { id: 'makeup', label: 'Makeup', mobileLabel: 'Makeup', icon: CalendarHeart },
   { id: 'lehengas', label: 'Lehengas', mobileLabel: 'Lehengas', icon: Gem },
-  { id: 'cosmetics', label: 'Cosmetics', mobileLabel: 'Shop', icon: Sparkles },
-  { id: 'account', label: 'Bookings', mobileLabel: 'Account', icon: User },
+  { id: 'cosmetics', label: 'Shop', mobileLabel: 'Shop', icon: Sparkles },
+  { id: 'account', label: 'My Orders', mobileLabel: 'Orders', icon: User },
 ];
 
 export function TopHeader() {
@@ -43,26 +43,26 @@ export function TopHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E9E2DC]">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#F3DCE6] shadow-[0_1px_12px_rgba(190,24,93,0.05)]">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 lg:gap-8">
         {/* Zone 1: Single-line Brand Wordmark */}
         <motion.button
           type="button"
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
           onClick={() => handleNav('home')}
-          className="flex items-center gap-2.5 text-[#121215] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#BE185D]"
+          className="flex items-center gap-2 text-[#3B0A2A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C81E68]"
         >
           <BrandLogo className="w-8 h-8 rounded-lg shadow-xs shrink-0" />
-          <span className="font-serif text-xl sm:text-2xl font-semibold tracking-[0.06em]">
+          <span className="font-serif text-lg sm:text-xl lg:text-2xl font-bold tracking-[0.05em]">
             {studioSettings.brandName}
           </span>
         </motion.button>
 
-        {/* Zone 2: 5 Clean Single-Line Nav Links with Shared-Element Gliding Underline */}
+        {/* Zone 2: 5 Clean Single-Line Nav Links (Tablets & Laptops) */}
         <nav
           aria-label="Primary navigation"
-          className="hidden lg:flex items-center gap-7 text-sm font-medium"
+          className="hidden md:flex items-center gap-4 lg:gap-7 text-xs lg:text-sm font-medium"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
@@ -77,10 +77,10 @@ export function TopHeader() {
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.96 }}
                 onClick={() => handleNav(item.id)}
-                className={`relative py-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#BE185D] ${
+                className={`relative py-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C81E68] ${
                   isActive
-                    ? 'text-[#BE185D]'
-                    : 'text-[#4B4542] hover:text-[#121215]'
+                    ? 'text-[#C81E68] font-semibold'
+                    : 'text-[#5C3D4E] hover:text-[#3B0A2A]'
                 }`}
               >
                 {displayLabel}
@@ -88,7 +88,7 @@ export function TopHeader() {
                   <motion.span
                     layoutId="desktopNavUnderline"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute left-0 right-0 -bottom-[13px] h-[2px] bg-[#BE185D]"
+                    className="absolute left-0 right-0 -bottom-[13px] h-[2.5px] rounded-full bg-gradient-to-r from-[#C81E68] to-[#D97706]"
                   />
                 )}
               </motion.button>
@@ -112,7 +112,7 @@ export function TopHeader() {
                 })
               }
               aria-label="Request for price quote"
-              className="royal-sheen inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors duration-200 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BE185D]"
+              className="royal-sheen inline-flex items-center gap-2 px-4 py-2 min-h-[40px] text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all duration-200 rounded-xl shadow-sm whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E68]"
             >
               <MessageCircle className="w-4 h-4" />
               <span>Request Price</span>
@@ -124,16 +124,16 @@ export function TopHeader() {
               whileTap={{ scale: 0.95 }}
               onClick={() => setCartOpen(true)}
               aria-label={`Open shopping bag with ${cartCount} items`}
-              className="royal-sheen inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#121215] hover:bg-[#BE185D] transition-colors duration-200 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#BE185D]"
+              className="royal-sheen inline-flex items-center gap-2 px-4 py-2 min-h-[40px] text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all duration-200 rounded-xl shadow-sm whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E68]"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>Bag</span>
               <motion.span
                 key={cartCount}
-                initial={{ scale: 1.45, color: '#FFFFFF' }}
-                animate={{ scale: 1, color: '#E8D5AE' }}
+                initial={{ scale: 1.4, color: '#FFFFFF' }}
+                animate={{ scale: 1, color: '#FEF08A' }}
                 transition={{ type: 'spring', stiffness: 480, damping: 20 }}
-                className="tabular-nums inline-block"
+                className="tabular-nums inline-block font-bold"
               >
                 ({cartCount})
               </motion.span>
@@ -158,9 +158,9 @@ export function BottomNavigation() {
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/98 backdrop-blur-md border-t border-[#E9E2DC] pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#F3DCE6] shadow-[0_-4px_20px_rgba(190,24,93,0.07)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
+      <div className="grid grid-cols-5 h-[62px] max-w-lg mx-auto px-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -170,36 +170,35 @@ export function BottomNavigation() {
               type="button"
               whileTap={{ scale: 0.88 }}
               onClick={() => handleNav(item.id)}
-              className={`relative flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors ${
-                isActive ? 'text-[#BE185D]' : 'text-[#6B625D] hover:text-[#121215]'
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors ${
+                isActive ? 'text-[#C81E68]' : 'text-[#7A596B] hover:text-[#3B0A2A]'
               }`}
             >
-              {isActive && (
-                <motion.span
-                  layoutId="mobileBottomIndicator"
-                  transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                  className="absolute top-0 left-4 right-4 h-[2px] bg-[#BE185D]"
-                />
-              )}
               <motion.div
-                animate={{ y: isActive ? -2 : 0, scale: isActive ? 1.08 : 1 }}
-                transition={{ type: 'spring', stiffness: 400, damping: 24 }}
-                className="relative"
+                animate={{ y: isActive ? -1 : 0, scale: isActive ? 1.05 : 1 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                className={`relative px-3 py-1 rounded-xl transition-colors ${
+                  isActive ? 'bg-[#FCE7F3]' : ''
+                }`}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-[19px] h-[19px]" />
                 {item.id === 'account' && totalBookings > 0 && (
                   <motion.span
                     key={totalBookings}
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 20 }}
-                    className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 text-[10px] font-semibold bg-[#BE185D] text-white rounded-full flex items-center justify-center tabular-nums"
+                    className="absolute -top-1 right-0.5 min-w-[16px] h-4 px-1 text-[10px] font-bold bg-[#C81E68] text-white rounded-full flex items-center justify-center tabular-nums"
                   >
                     {totalBookings}
                   </motion.span>
                 )}
               </motion.div>
-              <span className="text-[11px] font-medium leading-none whitespace-nowrap">
+              <span
+                className={`text-[10.5px] leading-none whitespace-nowrap ${
+                  isActive ? 'font-bold text-[#C81E68]' : 'font-medium'
+                }`}
+              >
                 {item.mobileLabel}
               </span>
             </motion.button>

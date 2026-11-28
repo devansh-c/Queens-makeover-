@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Banknote,
   CheckCircle2,
   Minus,
   Plus,
@@ -16,12 +17,7 @@ import { CosmeticOrder, PaymentMethod } from '../types';
 import { CosmeticProductVisual } from './BrandVisual';
 import { CelebrationBurst, ROYAL_EASE } from './MotionPrimitives';
 
-const PAYMENT_METHODS: PaymentMethod[] = [
-  'UPI (GPay / PhonePe / Paytm)',
-  'Credit / Debit Card',
-  'Net Banking',
-  'Cash on Delivery / Studio Pay',
-];
+const CASH_PAYMENT_METHOD: PaymentMethod = 'Cash Only (Pay at Studio / Delivery)';
 
 export function CartDrawer() {
   const {
@@ -47,7 +43,7 @@ export function CartDrawer() {
   const [customerPhone, setCustomerPhone] = useState(currentUser?.phone ?? '');
   const [customerEmail, setCustomerEmail] = useState(currentUser?.email ?? '');
   const [address, setAddress] = useState(currentUser?.address ?? '');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(PAYMENT_METHODS[0]);
+  const paymentMethod: PaymentMethod = CASH_PAYMENT_METHOD;
   const [error, setError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<CosmeticOrder | null>(null);
 
@@ -88,18 +84,22 @@ export function CartDrawer() {
     e.preventDefault();
     setError(null);
     if (!customerName.trim() || customerPhone.replace(/\D/g, '').length < 10) {
-      setError('Please enter your full name and a valid 10-digit mobile number.');
+      setError('Please enter your full name and 10-digit mobile number.');
       return;
     }
-    if (!customerEmail.includes('@') || !address.trim()) {
-      setError('Please enter your email and complete delivery address.');
+    if (!address.trim()) {
+      setError('Please enter your delivery address.');
       return;
     }
+
+    const safeEmail = customerEmail.trim().includes('@')
+      ? customerEmail.trim()
+      : `${customerPhone.replace(/\D/g, '').slice(-10)}@queensmakeover.in`;
 
     const res = placeCosmeticOrder({
       customerName,
       customerPhone,
-      customerEmail,
+      customerEmail: safeEmail,
       address,
       paymentMethod,
       promoCode: appliedPromo,
@@ -142,15 +142,15 @@ export function CartDrawer() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md bg-white h-full flex flex-col shadow-2xl border-l border-[#E7DFD8]"
           >
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-[#EFE8E2]">
+            {/* Colorful Header */}
+            <div className="px-6 py-4 bg-gradient-to-r from-[#FFF0F6] to-[#FFFBEB] border-b border-[#F3DCE6]">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="font-serif text-2xl font-semibold text-[#121215]">
+                  <h2 className="font-serif text-2xl font-bold text-[#3B0A2A]">
                     {step === 'bag'
                       ? 'Your Shopping Bag'
                       : step === 'checkout'
-                      ? 'Secure Checkout'
+                      ? 'Quick Checkout'
                       : 'Order Confirmed'}
                   </h2>
                   {step === 'bag' && (
@@ -384,27 +384,44 @@ export function CartDrawer() {
                       })}
                     </AnimatePresence>
 
-                    {/* Promo Code */}
+                    {/* Promo Code with 1-Tap Apply */}
                     <div className="pt-2">
-                      <label className="block text-xs font-medium text-[#121215] mb-1.5">
-                        Promo Code (Try {activePromoCode})
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label className="text-xs font-semibold text-[#3B0A2A]">
+                          Discount Code
+                        </label>
+                        {activePromoCode && appliedPromo !== activePromoCode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPromoInput(activePromoCode);
+                              setAppliedPromo(activePromoCode);
+                              setPromoNote(
+                                `${activePromoCode} applied — ${studioSettings.promoDiscountPercent}% off!`
+                              );
+                            }}
+                            className="text-[11px] font-semibold text-[#C81E68] hover:underline"
+                          >
+                            Tap to apply {activePromoCode} ({studioSettings.promoDiscountPercent}% off)
+                          </button>
+                        )}
+                      </div>
                       <div className="flex gap-2">
                         <div className="relative flex-1">
-                          <Tag className="w-3.5 h-3.5 text-[#8C817A] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <Tag className="w-3.5 h-3.5 text-[#9D174D] absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
                             type="text"
                             value={promoInput}
                             onChange={(e) => setPromoInput(e.target.value)}
                             placeholder={activePromoCode}
-                            className="w-full pl-8 pr-3 py-2 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md uppercase focus:outline-none focus:border-[#BE185D]"
+                            className="w-full pl-8 pr-3 py-2 text-xs bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl uppercase focus:outline-none focus:border-[#C81E68]"
                           />
                         </div>
                         <motion.button
                           type="button"
                           whileTap={{ scale: 0.95 }}
                           onClick={handleApplyPromo}
-                          className="px-4 py-2 text-xs font-medium text-[#121215] border border-[#121215] hover:bg-[#121215] hover:text-white rounded-md transition-colors"
+                          className="px-4 py-2 text-xs font-semibold text-[#C81E68] border border-[#C81E68] hover:bg-[#C81E68] hover:text-white rounded-xl transition-colors"
                         >
                           Apply
                         </motion.button>
@@ -413,7 +430,7 @@ export function CartDrawer() {
                         <motion.p
                           initial={{ opacity: 0, y: -4 }}
                           animate={{ opacity: 1, y: 0 }}
-                          className="mt-1.5 text-[11px] text-[#BE185D]"
+                          className="mt-1.5 text-[11px] font-medium text-[#047857]"
                         >
                           {promoNote}
                         </motion.p>
@@ -431,7 +448,7 @@ export function CartDrawer() {
                     onSubmit={handlePlaceOrder}
                     className="space-y-3.5"
                   >
-                    <p className="text-xs font-semibold text-[#121215]">
+                    <p className="text-xs font-bold text-[#3B0A2A]">
                       Delivery &amp; Payment Details
                     </p>
                     <input
@@ -439,8 +456,8 @@ export function CartDrawer() {
                       required
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Full Name *"
-                      className="w-full px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                      placeholder="Your Full Name *"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl focus:outline-none focus:border-[#C81E68]"
                     />
                     <input
                       type="tel"
@@ -448,15 +465,14 @@ export function CartDrawer() {
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       placeholder="10-digit Mobile Number *"
-                      className="w-full px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md tabular-nums focus:outline-none focus:border-[#BE185D]"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl tabular-nums focus:outline-none focus:border-[#C81E68]"
                     />
                     <input
                       type="email"
-                      required
                       value={customerEmail}
                       onChange={(e) => setCustomerEmail(e.target.value)}
-                      placeholder="Email Address *"
-                      className="w-full px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
+                      placeholder="Email Address (Optional)"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl focus:outline-none focus:border-[#C81E68]"
                     />
                     <textarea
                       rows={3}
@@ -467,21 +483,18 @@ export function CartDrawer() {
                       className="w-full px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
                     />
 
-                    <div>
-                      <label className="block text-xs font-semibold text-[#121215] mb-1.5">
-                        Payment Method
-                      </label>
-                      <select
-                        value={paymentMethod}
-                        onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                        className="w-full px-3 py-2.5 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                      >
-                        {PAYMENT_METHODS.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] p-3.5 flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-[#15803D] text-white flex items-center justify-center shrink-0">
+                        <Banknote className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#14532D]">
+                          Cash on Delivery / Pay at Studio
+                        </p>
+                        <p className="text-[11px] text-[#166534]">
+                          No online payment needed. Pay in cash when you receive your order.
+                        </p>
+                      </div>
                     </div>
 
                     {error && (
@@ -536,7 +549,7 @@ export function CartDrawer() {
                     onClick={() => setStep('checkout')}
                     className="royal-sheen mt-3 w-full py-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md"
                   >
-                    Proceed to Payment
+                    Proceed to Checkout (Cash)
                   </motion.button>
                 ) : (
                   <div className="mt-3 flex gap-2">
@@ -555,7 +568,7 @@ export function CartDrawer() {
                       className="royal-sheen flex-1 inline-flex items-center justify-center gap-2 py-3 text-xs font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md"
                     >
                       <ShieldCheck className="w-4 h-4" />
-                      <span>Pay {formatINR(grandTotal)} &amp; Place Order</span>
+                      <span>Place Cash Order ({formatINR(grandTotal)})</span>
                     </motion.button>
                   </div>
                 )}

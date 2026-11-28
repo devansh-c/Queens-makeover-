@@ -69,7 +69,13 @@ export function RequestPriceModal() {
     setSubmitted(res.inquiry!);
   };
 
-  const whatsappClean = studioSettings.whatsappPhone.replace(/\D/g, '');
+  const rawWa = studioSettings.whatsappPhone.replace(/\D/g, '');
+  const whatsappClean =
+    !rawWa || rawWa === '919876543210' || rawWa === '9876543210'
+      ? '918299076808'
+      : rawWa.length === 10
+        ? `91${rawWa}`
+        : rawWa;
   const whatsappText = submitted
     ? encodeURIComponent(
         `Hello ${studioSettings.brandName}! I submitted Price Request ${submitted.inquiryId} for "${submitted.itemName}" (${submitted.itemCategory}). Name: ${submitted.customerName}, Phone: ${submitted.customerPhone}.${submitted.eventDate ? ` Event Date: ${submitted.eventDate}.` : ''}${submitted.notes ? ` Note: ${submitted.notes}` : ''}`
@@ -97,15 +103,15 @@ export function RequestPriceModal() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-            className="relative w-full max-w-lg bg-white border border-[#E7DFD8] shadow-2xl overflow-hidden my-auto"
+            className="relative w-full max-w-lg bg-white rounded-2xl border border-[#F3DCE6] shadow-2xl overflow-hidden my-auto"
           >
             {/* Header Bar */}
-            <div className="bg-[#121215] text-white px-6 py-4 flex items-center justify-between gap-4 border-b border-[#B88A32]/30">
+            <div className="bg-gradient-to-r from-[#4C0D36] via-[#831843] to-[#BE185D] text-white px-6 py-4 flex items-center justify-between gap-4">
               <div>
-                <p className="text-[11px] tracking-[0.2em] uppercase text-[#E8D5AE] font-medium">
-                  Private Concierge Quote
+                <p className="text-[11px] tracking-[0.18em] uppercase text-[#FDE68A] font-semibold">
+                  Instant Price Quote
                 </p>
-                <h2 className="font-serif text-2xl font-semibold text-white">
+                <h2 className="font-serif text-2xl font-bold text-white">
                   Request for Price
                 </h2>
               </div>
@@ -113,7 +119,7 @@ export function RequestPriceModal() {
                 type="button"
                 onClick={closePriceRequest}
                 aria-label="Close request for price form"
-                className="w-10 h-10 rounded-full border border-white/20 flex items-center justify-center text-white/80 hover:text-white hover:border-white transition-colors shrink-0"
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

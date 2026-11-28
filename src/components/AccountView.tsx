@@ -8,7 +8,6 @@ import {
   KeyRound,
   LogOut,
   Package,
-  Shield,
   ShoppingBag,
   User,
 } from 'lucide-react';
@@ -17,7 +16,6 @@ import {
   formatINR,
 } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
-import { APP_MODE } from '../firebase';
 import { CosmeticProductVisual, LehengaEditorialVisual } from './BrandVisual';
 import { ROYAL_EASE } from './MotionPrimitives';
 import { PWAInstallButton } from './PWAWidgets';
@@ -159,46 +157,30 @@ export function AccountView() {
   const wishlistedProducts = cosmeticProducts.filter((p) => wishlist.includes(p.id));
 
   return (
-    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-28 lg:pb-16">
-      {/* Account / Auth Header */}
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 lg:pb-16">
+      {/* Colorful Account Header */}
       <motion.div
-        initial={{ opacity: 0, y: 14 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: ROYAL_EASE }}
-        className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E7DFD8] pb-6"
+        transition={{ duration: 0.4, ease: ROYAL_EASE }}
+        className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#FFE4E6] via-[#FFF1F6] to-[#FEF3C7]/70 border border-[#F9A8D4]/60 p-6 sm:p-8"
       >
         <div>
-          <p className="text-xs tracking-[0.18em] uppercase text-[#B88A32] font-medium">
-            Customer Portal &amp; Tracking
+          <p className="text-xs tracking-[0.16em] uppercase text-[#BE185D] font-semibold">
+            My Bookings &amp; Orders
           </p>
-          <h1 className="mt-1.5 font-serif text-3xl sm:text-5xl font-semibold text-[#121215]">
-            {currentUser ? `Welcome, ${currentUser.name}` : 'Your Queens Account & Bookings'}
+          <h1 className="mt-1 font-serif text-3xl sm:text-5xl font-bold text-[#3B0A2A]">
+            {currentUser ? `Hello, ${currentUser.name}` : 'My Orders & Account'}
           </h1>
-          <p className="mt-2 text-sm text-[#574F4B]">
+          <p className="mt-2 text-sm text-[#5C3D4E]">
             {currentUser
               ? `${currentUser.email} · ${currentUser.phone}`
-              : 'Sign in with email or mobile number to sync your profile, appointments, lehenga rentals, and cosmetic orders.'}
+              : 'Track your makeup bookings, lehenga rentals, cosmetic orders, and saved favorites here.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
           <PWAInstallButton variant="customer" label="Install App" />
-
-          {APP_MODE !== 'customer' && (
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.96 }}
-              onClick={() => {
-                setActiveTab('admin');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="royal-sheen inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-medium text-white bg-[#121215] hover:bg-[#BE185D] border border-[#B88A32]/50 rounded-md whitespace-nowrap"
-            >
-              <Shield className="w-4 h-4 text-[#E8D5AE]" />
-              <span>Admin Control Panel</span>
-            </motion.button>
-          )}
 
           {currentUser && (
             <motion.button
@@ -206,7 +188,7 @@ export function AccountView() {
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.96 }}
               onClick={logout}
-              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-medium text-[#121215] border border-[#D8CEC6] hover:border-[#BE185D] hover:text-[#BE185D] rounded-md"
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] text-xs font-semibold text-[#9D174D] bg-white border border-[#F9A8D4] hover:bg-[#FCE7F3] rounded-xl"
             >
               <LogOut className="w-4 h-4" />
               <span>Log Out</span>
@@ -217,16 +199,16 @@ export function AccountView() {
 
       {/* Authentication Panel when not logged in */}
       {!currentUser && (
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, ease: ROYAL_EASE }}
-            className="lg:col-span-5 bg-white border border-[#E7DFD8] p-6 sm:p-8"
+            transition={{ duration: 0.35, ease: ROYAL_EASE }}
+            className="lg:col-span-5 bg-white rounded-2xl border border-[#F3DCE6] p-6 sm:p-7 shadow-xs"
           >
             {/* Cloud Sync Google Sign-In */}
             {!firebaseUser && (
-              <div className="mb-6 pb-5 border-b border-[#EFE8E2]">
+              <div className="mb-5 pb-5 border-b border-[#F3DCE6]">
                 <button
                   type="button"
                   onClick={async () => {
@@ -234,13 +216,13 @@ export function AccountView() {
                     const res = await signInWithGoogle();
                     if (!res.ok) setAuthError(res.error ?? 'Google Sign-In failed.');
                   }}
-                  className="w-full py-3 px-4 min-h-[44px] bg-[#121215] hover:bg-[#BE185D] text-white text-xs font-medium rounded-md transition-colors flex items-center justify-center gap-2.5"
+                  className="royal-sheen w-full py-3 px-4 min-h-[46px] bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] text-white text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-2.5 shadow-sm"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-[#E8D5AE]" />
-                  <span>Continue with Google (Live Cloud Sync)</span>
+                  <CheckCircle2 className="w-4 h-4 text-[#FDE68A]" />
+                  <span>One-Tap Sign In with Google</span>
                 </button>
-                <p className="mt-2 text-[11px] text-[#786E68] text-center">
-                  Recommended — instantly syncs appointments, lehenga bookings &amp; orders across phones.
+                <p className="mt-2 text-[11px] text-[#7A596B] text-center">
+                  Easiest way — saves all your bookings &amp; orders automatically.
                 </p>
               </div>
             )}

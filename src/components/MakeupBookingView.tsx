@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowLeft,
+  ArrowRight,
+  Banknote,
   Calendar,
   Check,
   CheckCircle2,
@@ -10,6 +13,7 @@ import {
   Lock,
   MapPin,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import {
   formatDisplayDate,
@@ -19,16 +23,11 @@ import {
   TIME_SLOTS,
 } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
-import { MakeupAppointment, MakeupCategory, PaymentMethod } from '../types';
+import { MakeupAppointment, MakeupCategory, MakeupPackage, PaymentMethod } from '../types';
 import { MakeupPackageVisual } from './BrandVisual';
 import { CelebrationBurst, ROYAL_EASE } from './MotionPrimitives';
 
-const PAYMENT_METHODS: PaymentMethod[] = [
-  'UPI (GPay / PhonePe / Paytm)',
-  'Credit / Debit Card',
-  'Net Banking',
-  'Cash on Delivery / Studio Pay',
-];
+const CASH_PAYMENT_METHOD: PaymentMethod = 'Cash Only (Pay at Studio / Delivery)';
 
 function getMonthGrid(year: number, month: number) {
   const firstDay = new Date(year, month, 1).getDay();
@@ -47,7 +46,6 @@ export function MakeupBookingView() {
   const {
     currentUser,
     makeupPackages,
-    selectedMakeupPackageId,
     setSelectedMakeupPackageId,
     getBookedSlotsForDate,
     bookMakeupAppointment,
@@ -58,6 +56,9 @@ export function MakeupBookingView() {
   const hidePrices = studioSettings.hidePrices;
 
   const [activeCategory, setActiveCategory] = useState<'All' | MakeupCategory>('All');
+  const [bookingPkg, setBookingPkg] = useState<MakeupPackage | null>(null);
+  const [step, setStep] = useState<1 | 2>(1);
+
   const todayISO = useMemo(() => new Date().toISOString().split('T')[0], []);
   const [selectedDate, setSelectedDate] = useState<string>(() => getTomorrowISO(1));
   const [monthDirection, setMonthDirection] = useState<number>(1);
@@ -73,10 +74,8 @@ export function MakeupBookingView() {
   const [venueType, setVenueType] = useState<'Queens Studio' | 'Client Venue'>('Queens Studio');
   const [address, setAddress] = useState(currentUser?.address ?? '');
   const [notes, setNotes] = useState('');
-  const [paymentPlan, setPaymentPlan] = useState<'Full Payment' | '25% Booking Advance'>(
-    '25% Booking Advance'
-  );
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(PAYMENT_METHODS[0]);
+  const paymentPlan: 'Full Payment' = 'Full Payment';
+  const paymentMethod: PaymentMethod = CASH_PAYMENT_METHOD;
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<MakeupAppointment | null>(null);
 
@@ -88,12 +87,6 @@ export function MakeupBookingView() {
       setAddress((prev) => prev || currentUser.address);
     }
   }, [currentUser]);
-
-  const selectedPackage = useMemo(
-    () =>
-      makeupPackages.find((p) => p.id === selectedMakeupPackageId) ?? makeupPackages[0],
-    [selectedMakeupPackageId, makeupPackages]
-  );
 
   const filteredPackages = useMemo(() => {
     if (activeCategory === 'All') return makeupPackages;
@@ -127,43 +120,51 @@ export function MakeupBookingView() {
     });
   };
 
-  const payableNow =
-    paymentPlan === '25% Booking Advance'
-      ? Math.round(selectedPackage.price * 0.25)
-      : selectedPackage.price;
-
-  const handleConfirmBooking = (e: React.FormEvent) => {
-    e.preventDefault();
+  const openBookingSheet = (pkg: MakeupPackage) => {
+    setSelectedMakeupPackageId(pkg.id);
+    setBookingPkg(pkg);
+    setStep(1);
     setFormError(null);
+  };
 
+  const handleNextStep = () => {
+    setFormError(null);
     if (!selectedDate) {
-      setFormError('Please pick an appointment date from the calendar.');
+      setFormError('Please select a date first.');
       return;
     }
     if (!selectedTimeSlot) {
-      setFormError('Please select an available time slot.');
+      setFormError('Please pick an open time slot.');
       return;
     }
+    setStep(2);
+  };
+
+  const handleConfirmBooking = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookingPkg) return;
+    setFormError(null);
+
     if (!customerName.trim() || customerPhone.replace(/\D/g, '').length < 10) {
-      setFormError('Please enter your full name and a valid 10-digit mobile number.');
-      return;
-    }
-    if (!customerEmail.includes('@')) {
-      setFormError('Please enter a valid email address for your booking receipt.');
+      setFormError('Please enter your name and 10-digit mobile number.');
       return;
     }
     if (venueType === 'Client Venue' && !address.trim()) {
-      setFormError('Please enter your venue address for on-location bridal service.');
+      setFormError('Please enter your venue address.');
       return;
     }
 
+    const safeEmail = customerEmail.trim().includes('@')
+      ? customerEmail.trim()
+      : `${customerPhone.replace(/\D/g, '').slice(-10)}@queensmakeover.in`;
+
     const res = bookMakeupAppointment({
-      packageId: selectedPackage.id,
+      packageId: bookingPkg.id,
       date: selectedDate,
       timeSlot: selectedTimeSlot,
       customerName,
       customerPhone,
-      customerEmail,
+      customerEmail: safeEmail,
       venueType,
       address: venueType === 'Queens Studio' ? 'Queens Makeover Royal Studio' : address,
       notes,
@@ -177,127 +178,97 @@ export function MakeupBookingView() {
     }
 
     setConfirmedBooking(res.appointment!);
+    setBookingPkg(null);
     setSelectedTimeSlot('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const payableNow = bookingPkg ? bookingPkg.price : 0;
+
   return (
-    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-28 lg:pb-16">
-      {/* Page Header */}
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 lg:pb-16">
+      {/* Vibrant Rose-Blush Header Banner */}
       <motion.div
-        initial={{ opacity: 0, y: 14 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: ROYAL_EASE }}
-        className="border-b border-[#E7DFD8] pb-6"
+        transition={{ duration: 0.4, ease: ROYAL_EASE }}
+        className="rounded-2xl bg-gradient-to-r from-[#FCE7F3] via-[#FFF1F6] to-[#FEF3C7]/60 border border-[#F9A8D4]/60 p-6 sm:p-8"
       >
-        <p className="text-xs tracking-[0.18em] uppercase text-[#B88A32] font-medium">
-          Makeup Appointment Booking
+        <p className="text-xs tracking-[0.16em] uppercase text-[#BE185D] font-semibold">
+          Step-by-Step Makeup Booking
         </p>
-        <h1 className="mt-1.5 font-serif text-3xl sm:text-5xl font-semibold text-[#121215]">
-          Reserve Your Royal Makeup Session
+        <h1 className="mt-1 font-serif text-3xl sm:text-5xl font-bold text-[#3B0A2A]">
+          Choose Your Makeup Look
         </h1>
-        <p className="mt-2.5 text-sm sm:text-base text-[#574F4B] max-w-2xl">
-          Choose from 8 signature makeup categories, pick your date on the live studio calendar, and
-          lock your preferred time slot with instant booking ID confirmation.
+        <p className="mt-2 text-sm sm:text-base text-[#5C3D4E] max-w-2xl">
+          Tap any package below to pick your date &amp; time and lock your slot in seconds.
         </p>
       </motion.div>
 
-      {/* Celebratory Confirmed Booking Receipt View */}
+      {/* Confirmed Booking Receipt */}
       <AnimatePresence>
         {confirmedBooking && (
           <motion.div
-            initial={{ opacity: 0, y: -16, scale: 0.98 }}
+            initial={{ opacity: 0, y: -14, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -12, scale: 0.98 }}
+            exit={{ opacity: 0, y: -10, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-            className="mt-8 bg-white border border-[#B88A32]/70 p-6 sm:p-8 shadow-md"
+            className="mt-6 bg-white rounded-2xl border-2 border-[#16A34A]/40 p-6 sm:p-7 shadow-md"
           >
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-[#EFE8E2]">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-[#F3DCE6]">
               <div className="flex items-start gap-3.5">
                 <div className="relative mt-0.5 shrink-0">
-                  <motion.div
-                    initial={{ scale: 0, rotate: -35 }}
-                    animate={{ scale: 1, rotate: 0 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 18, delay: 0.1 }}
-                  >
-                    <CheckCircle2 className="w-7 h-7 text-[#BE185D]" />
-                  </motion.div>
-                  <div className="absolute left-3.5 top-3.5">
+                  <CheckCircle2 className="w-8 h-8 text-[#16A34A]" />
+                  <div className="absolute left-4 top-4">
                     <CelebrationBurst />
                   </div>
                 </div>
                 <div>
-                  <p className="text-xs tracking-[0.18em] uppercase text-[#B88A32] font-medium">
-                    Appointment Confirmed &amp; Time Slot Locked
+                  <p className="text-xs uppercase tracking-[0.14em] text-[#15803D] font-semibold">
+                    Booking Confirmed
                   </p>
-                  <h2 className="mt-1 font-serif text-2xl sm:text-3xl font-semibold text-[#121215]">
-                    Booking ID: <span className="tabular-nums">{confirmedBooking.bookingId}</span>
+                  <h2 className="mt-0.5 font-serif text-2xl sm:text-3xl font-bold text-[#3B0A2A]">
+                    ID: <span className="tabular-nums">{confirmedBooking.bookingId}</span>
                   </h2>
-                  <p className="mt-1 text-sm text-[#574F4B]">
-                    {confirmedBooking.timeSlot} on {formatDisplayDate(confirmedBooking.date)} is now
-                    exclusively reserved for {confirmedBooking.customerName} and automatically blocked
-                    to prevent double bookings.
+                  <p className="mt-1 text-sm text-[#5C3D4E]">
+                    {confirmedBooking.packageName} on{' '}
+                    <strong>{formatDisplayDate(confirmedBooking.date)}</strong> at{' '}
+                    <strong>{confirmedBooking.timeSlot}</strong> is reserved for{' '}
+                    {confirmedBooking.customerName}.
                   </p>
                 </div>
               </div>
-              <motion.button
+              <button
                 type="button"
-                whileTap={{ scale: 0.96 }}
                 onClick={() => setConfirmedBooking(null)}
-                className="px-4 py-2 text-xs font-medium text-[#121215] border border-[#D8CEC6] hover:border-[#121215] rounded-md whitespace-nowrap self-start"
+                className="px-4 py-2 min-h-[40px] text-xs font-semibold text-[#5C3D4E] border border-[#E5CAD7] hover:border-[#BE185D] rounded-xl self-start whitespace-nowrap"
               >
-                Book Another Slot
-              </motion.button>
+                Dismiss
+              </button>
             </div>
 
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 text-sm">
-              <div>
-                <p className="text-xs text-[#786E68]">Makeup Package</p>
-                <p className="font-semibold text-[#121215] mt-0.5">{confirmedBooking.packageName}</p>
-                <p className="text-xs text-[#BE185D]">{confirmedBooking.category}</p>
-              </div>
-              <div>
-                <p className="text-xs text-[#786E68]">Date &amp; Time Slot</p>
-                <p className="font-semibold text-[#121215] mt-0.5 tabular-nums">
-                  {formatDisplayDate(confirmedBooking.date)} · {confirmedBooking.timeSlot}
-                </p>
-                <p className="text-xs text-[#6B625D]">{confirmedBooking.venueType}</p>
-              </div>
-              <div>
-                <p className="text-xs text-[#786E68]">Client Details</p>
-                <p className="font-semibold text-[#121215] mt-0.5">{confirmedBooking.customerName}</p>
-                <p className="text-xs text-[#6B625D] tabular-nums">{confirmedBooking.customerPhone}</p>
-              </div>
-              <div>
-                <p className="text-xs text-[#786E68]">Payment Summary</p>
-                <p className="font-semibold text-[#121215] mt-0.5 tabular-nums">
-                  Paid {formatINR(confirmedBooking.paidAmount)} / {formatINR(confirmedBooking.price)}
-                </p>
-                <p className="text-xs text-[#6B625D]">{confirmedBooking.paymentMethod}</p>
-              </div>
-            </div>
-
-            <div className="mt-6 pt-5 border-t border-[#EFE8E2] flex flex-wrap gap-3">
-              <motion.button
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-[#3B0A2A] tabular-nums">
+                Cash Payable: {formatINR(confirmedBooking.price)} ({confirmedBooking.paymentMethod})
+              </p>
+              <button
                 type="button"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.96 }}
                 onClick={() => {
                   setActiveTab('account');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="royal-sheen px-5 py-2.5 text-xs font-medium text-white bg-[#121215] hover:bg-[#BE185D] transition-colors rounded-md"
+                className="royal-sheen px-5 py-2.5 min-h-[42px] text-xs font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] rounded-xl"
               >
-                Track Appointment in My Bookings
-              </motion.button>
+                View in My Orders
+              </button>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Category Filter Bar with Sliding layoutId Pill */}
-      <div className="mt-7 overflow-x-auto no-scrollbar pb-2">
-        <div className="inline-flex items-center gap-1 p-1 bg-[#F2ECE7] rounded-lg">
+      {/* Clean Category Filter Strip */}
+      <div className="mt-6 overflow-x-auto no-scrollbar pb-2">
+        <div className="inline-flex items-center gap-1.5 p-1.5 bg-[#FCE7F3]/60 border border-[#F3DCE6] rounded-xl">
           {(['All', ...MAKEUP_CATEGORIES] as const).map((cat) => {
             const isActive = activeCategory === cat;
             return (
@@ -305,19 +276,19 @@ export function MakeupBookingView() {
                 key={cat}
                 type="button"
                 onClick={() => setActiveCategory(cat)}
-                className={`relative px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  isActive ? 'text-[#BE185D]' : 'text-[#574F4B] hover:text-[#121215]'
+                className={`relative px-3.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  isActive ? 'text-white' : 'text-[#5C3D4E] hover:text-[#3B0A2A]'
                 }`}
               >
                 {isActive && (
                   <motion.span
                     layoutId="makeupCatPill"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 bg-white rounded-md shadow-xs"
+                    className="absolute inset-0 bg-gradient-to-r from-[#BE185D] to-[#DB2777] rounded-lg shadow-xs"
                   />
                 )}
                 <span className="relative z-10">
-                  {cat === 'All' ? `All Categories (${makeupPackages.length})` : cat}
+                  {cat === 'All' ? `All (${makeupPackages.length})` : cat}
                 </span>
               </button>
             );
@@ -325,520 +296,468 @@ export function MakeupBookingView() {
         </div>
       </div>
 
-      {/* Main Split: Package Selection (Left) + Live Calendar & Booking Form (Right) */}
-      <div className="mt-7 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Step 1: Packages Catalogue with Layout Transitions */}
-        <div className="lg:col-span-7 space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-2xl font-semibold text-[#121215]">
-              1. Select Makeup Package
-            </h2>
-            <span className="text-xs text-[#6B625D] tabular-nums">
-              {filteredPackages.length} packages shown
-            </span>
-          </div>
+      {/* Clean Full-Width Package Grid */}
+      <motion.div
+        layout
+        className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
+      >
+        <AnimatePresence mode="popLayout">
+          {filteredPackages.map((pkg, idx) => (
+            <motion.article
+              key={pkg.id}
+              layout
+              initial={{ opacity: 0, y: 16, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ duration: 0.3, delay: Math.min(idx * 0.04, 0.2), ease: ROYAL_EASE }}
+              whileHover={{ y: -5 }}
+              className="group bg-white rounded-2xl border border-[#F3DCE6] hover:border-[#DB2777]/70 hover:shadow-lg transition-all duration-300 flex flex-col overflow-hidden"
+            >
+              <MakeupPackageVisual
+                palette={pkg.visualPalette}
+                category={pkg.category}
+                imageUrl={pkg.imageUrl}
+                className="aspect-[16/10]"
+              />
+              <div className="p-5 flex flex-col flex-1">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#6B4A5B]">
+                  <span className="text-[#C81E68] font-semibold">{pkg.category}</span>
+                  <span className="tabular-nums inline-flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-[#D97706]" />
+                    {pkg.duration}
+                  </span>
+                </div>
 
-          <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <AnimatePresence mode="popLayout">
-              {filteredPackages.map((pkg, idx) => {
-                const isSelected = selectedPackage.id === pkg.id;
-                return (
-                  <motion.article
-                    key={pkg.id}
-                    layout
-                    initial={{ opacity: 0, y: 18, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    transition={{
-                      duration: 0.35,
-                      delay: Math.min(idx * 0.04, 0.25),
-                      ease: ROYAL_EASE,
-                    }}
-                    whileHover={{ y: -5 }}
-                    onClick={() => setSelectedMakeupPackageId(pkg.id)}
-                    className={`group cursor-pointer bg-white border transition-shadow duration-300 flex flex-col ${
-                      isSelected
-                        ? 'border-[#BE185D] ring-1 ring-[#BE185D] shadow-md'
-                        : 'border-[#E7DFD8] hover:border-[#B88A32] hover:shadow-md'
-                    }`}
-                  >
-                    <MakeupPackageVisual
-                      palette={pkg.visualPalette}
-                      category={pkg.category}
-                      imageUrl={pkg.imageUrl}
-                      className="aspect-[16/10]"
-                    />
-                    <div className="p-5 flex flex-col flex-1">
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#6B625D]">
-                        <span className="text-[#BE185D] font-medium">{pkg.category}</span>
-                        <span className="tabular-nums inline-flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-[#B88A32]" />
-                          {pkg.duration}
+                <h2 className="mt-1.5 font-serif text-2xl font-bold text-[#3B0A2A]">
+                  {pkg.name}
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#5C3D4E] line-clamp-2">
+                  {pkg.description}
+                </p>
+
+                <ul className="mt-3.5 pt-3 border-t border-[#F7E8EF] space-y-1 text-xs text-[#5C3D4E] flex-1">
+                  {pkg.includedServices.slice(0, 4).map((srv) => (
+                    <li key={srv} className="flex items-start gap-1.5">
+                      <Check className="w-3.5 h-3.5 text-[#047857] shrink-0 mt-0.5" />
+                      <span>{srv}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-5 pt-3.5 border-t border-[#F7E8EF] flex items-center justify-between gap-3">
+                  {hidePrices ? (
+                    <>
+                      <span className="text-xs font-semibold text-[#B45309]">Price on Request</span>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() =>
+                          openPriceRequest({
+                            itemType: 'makeup',
+                            itemId: pkg.id,
+                            itemName: pkg.name,
+                            itemCategory: pkg.category,
+                            itemImageUrl: pkg.imageUrl,
+                          })
+                        }
+                        className="royal-sheen px-4 py-2.5 min-h-[44px] text-xs font-semibold rounded-xl text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] whitespace-nowrap"
+                      >
+                        Request for Price
+                      </motion.button>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <p className="text-[11px] text-[#7A596B]">Starting at</p>
+                        <span className="text-lg font-bold text-[#3B0A2A] tabular-nums">
+                          {formatINR(pkg.price)}
+                        </span>
+                      </div>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => openBookingSheet(pkg)}
+                        className="royal-sheen px-5 py-2.5 min-h-[44px] text-xs font-semibold rounded-xl text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] shadow-sm whitespace-nowrap"
+                      >
+                        Book This Look
+                      </motion.button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </motion.article>
+          ))}
+        </AnimatePresence>
+      </motion.div>
+
+      {/* Easy 2-Step Booking Modal (Zero Scrolling Needed!) */}
+      <AnimatePresence>
+        {bookingPkg && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Book ${bookingPkg.name}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setBookingPkg(null)}
+            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 36, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 24, scale: 0.97 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-[#F3DCE6] max-h-[92vh] overflow-y-auto"
+            >
+              {/* Colorful Modal Header */}
+              <div className="bg-gradient-to-r from-[#4C0D36] via-[#831843] to-[#BE185D] text-white px-6 py-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] uppercase tracking-[0.16em] text-[#FDE68A] font-semibold">
+                    Step {step} of 2 · {step === 1 ? 'Pick Date & Time' : 'Your Details'}
+                  </p>
+                  <h2 className="font-serif text-xl sm:text-2xl font-bold truncate">
+                    {bookingPkg.name}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBookingPkg(null)}
+                  aria-label="Close booking dialog"
+                  className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Clean Step Progress Bar */}
+              <div className="grid grid-cols-2 bg-[#FFF5F9] border-b border-[#F3DCE6] text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className={`py-2.5 text-center border-b-2 transition-colors ${
+                    step === 1
+                      ? 'border-[#C81E68] text-[#C81E68]'
+                      : 'border-transparent text-[#7A596B]'
+                  }`}
+                >
+                  1. Date &amp; Time
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  className={`py-2.5 text-center border-b-2 transition-colors ${
+                    step === 2
+                      ? 'border-[#C81E68] text-[#C81E68]'
+                      : 'border-transparent text-[#7A596B]'
+                  }`}
+                >
+                  2. Details &amp; Confirm
+                </button>
+              </div>
+
+              <div className="p-5 sm:p-6">
+                {step === 1 ? (
+                  <div className="space-y-5">
+                    {/* Calendar */}
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-xs font-bold text-[#3B0A2A] flex items-center gap-1.5">
+                          <Calendar className="w-4 h-4 text-[#C81E68]" />
+                          <span>Choose Date</span>
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => shiftMonth(-1)}
+                            aria-label="Previous month"
+                            className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#F3DCE6] hover:border-[#C81E68]"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <span className="text-xs font-semibold text-[#3B0A2A] min-w-[116px] text-center">
+                            {monthLabel}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => shiftMonth(1)}
+                            aria-label="Next month"
+                            className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#F3DCE6] hover:border-[#C81E68]"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-[#7A596B] mb-1">
+                        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
+                          <span key={day} className="py-1">
+                            {day}
+                          </span>
+                        ))}
+                      </div>
+
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                          key={monthKey}
+                          initial={{ opacity: 0, x: monthDirection * 20 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: monthDirection * -20 }}
+                          transition={{ duration: 0.2, ease: ROYAL_EASE }}
+                          className="grid grid-cols-7 gap-1"
+                        >
+                          {monthCells.map((dateStr, idx) => {
+                            if (!dateStr) return <div key={`empty-${idx}`} />;
+                            const isPast = dateStr < todayISO;
+                            const isSelected = dateStr === selectedDate;
+                            const dayBookedCount = getBookedSlotsForDate(dateStr).length;
+                            const isFull = dayBookedCount >= TIME_SLOTS.length;
+                            const dayNum = Number(dateStr.split('-')[2]);
+
+                            return (
+                              <button
+                                key={dateStr}
+                                type="button"
+                                disabled={isPast || isFull}
+                                onClick={() => setSelectedDate(dateStr)}
+                                className={`h-10 rounded-xl text-xs font-semibold tabular-nums flex flex-col items-center justify-center transition-colors ${
+                                  isSelected
+                                    ? 'bg-gradient-to-br from-[#BE185D] to-[#DB2777] text-white shadow-sm'
+                                    : isPast || isFull
+                                      ? 'text-[#D0BCC7] bg-[#FDF8FA] cursor-not-allowed'
+                                      : 'text-[#3B0A2A] hover:bg-[#FCE7F3]'
+                                }`}
+                              >
+                                <span>{dayNum}</span>
+                              </button>
+                            );
+                          })}
+                        </motion.div>
+                      </AnimatePresence>
+                    </div>
+
+                    {/* Time Slots */}
+                    <div>
+                      <div className="flex items-center justify-between mb-2.5">
+                        <span className="text-xs font-bold text-[#3B0A2A] flex items-center gap-1.5">
+                          <Clock className="w-4 h-4 text-[#C81E68]" />
+                          <span>Pick Time ({formatDisplayDate(selectedDate)})</span>
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#047857] tabular-nums">
+                          {TIME_SLOTS.length - bookedSlots.length} open
                         </span>
                       </div>
 
-                      <h3 className="mt-1.5 font-serif text-xl font-semibold text-[#121215]">
-                        {pkg.name}
-                      </h3>
-                      <p className="mt-2 text-xs leading-relaxed text-[#574F4B]">
-                        {pkg.description}
-                      </p>
-
-                      <div className="mt-3.5 pt-3 border-t border-[#F2EBE5] flex-1">
-                        <p className="text-[11px] font-semibold text-[#121215] mb-1.5">
-                          Included Services
-                        </p>
-                        <ul className="space-y-1 text-xs text-[#574F4B]">
-                          {pkg.includedServices.map((srv) => (
-                            <li key={srv} className="flex items-start gap-1.5">
-                              <Check className="w-3.5 h-3.5 text-[#B88A32] shrink-0 mt-0.5" />
-                              <span>{srv}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      <div className="mt-4 pt-3.5 border-t border-[#F0E9E3] flex items-center justify-between gap-2">
-                        {hidePrices ? (
-                          <>
-                            <span className="text-xs font-semibold text-[#B88A32]">
-                              Price on Request
-                            </span>
-                            <motion.button
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {TIME_SLOTS.map((slot) => {
+                          const isBooked = bookedSlots.includes(slot);
+                          const isPicked = selectedTimeSlot === slot;
+                          return (
+                            <button
+                              key={slot}
                               type="button"
-                              whileTap={{ scale: 0.94 }}
-                              onClick={(ev) => {
-                                ev.stopPropagation();
-                                setSelectedMakeupPackageId(pkg.id);
-                                openPriceRequest({
-                                  itemType: 'makeup',
-                                  itemId: pkg.id,
-                                  itemName: pkg.name,
-                                  itemCategory: pkg.category,
-                                  itemImageUrl: pkg.imageUrl,
-                                });
+                              disabled={isBooked}
+                              onClick={() => {
+                                setSelectedTimeSlot(slot);
+                                setFormError(null);
                               }}
-                              className="px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap bg-[#BE185D] text-white hover:bg-[#9D174D]"
-                            >
-                              Request for Price
-                            </motion.button>
-                          </>
-                        ) : (
-                          <>
-                            <span className="text-lg font-semibold text-[#121215] tabular-nums">
-                              {formatINR(pkg.price)}
-                            </span>
-                            <motion.button
-                              type="button"
-                              whileTap={{ scale: 0.94 }}
-                              onClick={(ev) => {
-                                ev.stopPropagation();
-                                setSelectedMakeupPackageId(pkg.id);
-                              }}
-                              className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                                isSelected
-                                  ? 'bg-[#BE185D] text-white'
-                                  : 'bg-[#F5F0EC] text-[#121215] hover:bg-[#121215] hover:text-white'
+                              className={`py-2.5 px-2 rounded-xl border text-xs font-semibold tabular-nums transition-all flex flex-col items-center justify-center min-h-[48px] ${
+                                isBooked
+                                  ? 'bg-[#FAF3F6] border-[#F0DCE5] text-[#B39AA7] cursor-not-allowed'
+                                  : isPicked
+                                    ? 'bg-gradient-to-r from-[#BE185D] to-[#DB2777] border-[#BE185D] text-white shadow-sm'
+                                    : 'bg-white border-[#D1FAE5] text-[#3B0A2A] hover:border-[#BE185D] hover:bg-[#FFF5F9]'
                               }`}
                             >
-                              {isSelected ? 'Selected' : 'Choose Package'}
-                            </motion.button>
-                          </>
-                        )}
+                              <span className={isBooked ? 'line-through' : ''}>{slot}</span>
+                              {isBooked && (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-[#9D174D] mt-0.5">
+                                  <Lock className="w-2.5 h-2.5" />
+                                  Booked
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
-                  </motion.article>
-                );
-              })}
-            </AnimatePresence>
-          </motion.div>
-        </div>
 
-        {/* Steps 2-6: Sticky Calendar, Auto-Blocked Time Slots & Checkout Form */}
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.1, ease: ROYAL_EASE }}
-          className="lg:col-span-5 lg:sticky lg:top-20 bg-white border border-[#E7DFD8] p-6"
-        >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={selectedPackage.id}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22, ease: ROYAL_EASE }}
-              className="pb-4 border-b border-[#EFE8E2]"
-            >
-              <p className="text-xs text-[#B88A32] font-medium uppercase tracking-[0.14em]">
-                Selected Package
-              </p>
-              <div className="mt-1 flex items-baseline justify-between gap-3">
-                <h3 className="font-serif text-xl font-semibold text-[#121215]">
-                  {selectedPackage.name}
-                </h3>
-                {hidePrices ? (
-                  <span className="text-xs font-semibold text-[#B88A32] shrink-0">
-                    Price on Request
-                  </span>
+                    {formError && (
+                      <p className="text-xs font-medium text-[#9D174D] bg-[#FCE7F3] px-3.5 py-2 rounded-xl">
+                        {formError}
+                      </p>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleNextStep}
+                      className="royal-sheen w-full py-3.5 min-h-[48px] text-sm font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] rounded-xl flex items-center justify-center gap-2 shadow-md"
+                    >
+                      <span>Next: Enter Your Name &amp; Phone</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 ) : (
-                  <span className="text-base font-semibold text-[#BE185D] tabular-nums shrink-0">
-                    {formatINR(selectedPackage.price)}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-[#6B625D] mt-0.5">
-                {selectedPackage.category} · {selectedPackage.duration} · {selectedPackage.venueSupport}
-              </p>
-            </motion.div>
-          </AnimatePresence>
-
-          <form onSubmit={handleConfirmBooking} className="mt-5 space-y-6">
-            {/* Step 2: Interactive Animated Month Calendar */}
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <label className="text-xs font-semibold text-[#121215] flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-[#BE185D]" />
-                  <span>2. Select Appointment Date</span>
-                </label>
-                <div className="flex items-center gap-1">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => shiftMonth(-1)}
-                    aria-label="Previous month"
-                    className="w-8 h-8 flex items-center justify-center rounded-md border border-[#E7DFD8] hover:border-[#121215]"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </motion.button>
-                  <span className="text-xs font-medium text-[#121215] min-w-[116px] text-center">
-                    {monthLabel}
-                  </span>
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => shiftMonth(1)}
-                    aria-label="Next month"
-                    className="w-8 h-8 flex items-center justify-center rounded-md border border-[#E7DFD8] hover:border-[#121215]"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </motion.button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#786E68] mb-1.5">
-                {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
-                  <span key={day} className="py-1">
-                    {day}
-                  </span>
-                ))}
-              </div>
-
-              <div className="overflow-hidden">
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={monthKey}
-                    initial={{ opacity: 0, x: monthDirection * 24 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: monthDirection * -24 }}
-                    transition={{ duration: 0.24, ease: ROYAL_EASE }}
-                    className="grid grid-cols-7 gap-1"
-                  >
-                    {monthCells.map((dateStr, idx) => {
-                      if (!dateStr) return <div key={`empty-${idx}`} />;
-                      const isPast = dateStr < todayISO;
-                      const isSelected = dateStr === selectedDate;
-                      const dayBookedCount = getBookedSlotsForDate(dateStr).length;
-                      const isFull = dayBookedCount >= TIME_SLOTS.length;
-                      const dayNum = Number(dateStr.split('-')[2]);
-
-                      return (
-                        <motion.button
-                          key={dateStr}
-                          type="button"
-                          disabled={isPast || isFull}
-                          whileHover={isPast || isFull ? undefined : { scale: 1.07 }}
-                          whileTap={isPast || isFull ? undefined : { scale: 0.92 }}
-                          onClick={() => setSelectedDate(dateStr)}
-                          className={`h-10 rounded-md text-xs font-medium tabular-nums flex flex-col items-center justify-center transition-colors ${
-                            isSelected
-                              ? 'bg-[#BE185D] text-white shadow-xs'
-                              : isPast || isFull
-                              ? 'text-[#C2B8B2] bg-[#FAF8F6] cursor-not-allowed'
-                              : 'text-[#121215] hover:bg-[#FDF2F8] border border-transparent hover:border-[#BE185D]/30'
-                          }`}
-                        >
-                          <span>{dayNum}</span>
-                          {!isPast && dayBookedCount > 0 && !isSelected && (
-                            <span className="text-[9px] leading-none text-[#B88A32]">
-                              {TIME_SLOTS.length - dayBookedCount} left
-                            </span>
-                          )}
-                        </motion.button>
-                      );
-                    })}
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            </div>
-
-            {/* Step 3: Live Available Time Slots with Staggered Date Refresh */}
-            <div>
-              <div className="flex items-center justify-between mb-2.5">
-                <label className="text-xs font-semibold text-[#121215] flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-[#BE185D]" />
-                  <span>3. Select Time Slot ({formatDisplayDate(selectedDate)})</span>
-                </label>
-                <span className="text-[11px] text-[#6B625D] tabular-nums">
-                  {TIME_SLOTS.length - bookedSlots.length} of {TIME_SLOTS.length} open
-                </span>
-              </div>
-
-              <motion.div
-                key={selectedDate}
-                initial="hidden"
-                animate="visible"
-                variants={{
-                  hidden: {},
-                  visible: { transition: { staggerChildren: 0.04 } },
-                }}
-                className="grid grid-cols-2 sm:grid-cols-3 gap-2"
-              >
-                {TIME_SLOTS.map((slot) => {
-                  const isBooked = bookedSlots.includes(slot);
-                  const isPicked = selectedTimeSlot === slot;
-                  return (
-                    <motion.button
-                      key={slot}
-                      type="button"
-                      disabled={isBooked}
-                      variants={{
-                        hidden: { opacity: 0, y: 8 },
-                        visible: { opacity: 1, y: 0, transition: { duration: 0.25, ease: ROYAL_EASE } },
-                      }}
-                      whileHover={isBooked ? undefined : { scale: 1.03 }}
-                      whileTap={isBooked ? undefined : { scale: 0.94 }}
-                      onClick={() => setSelectedTimeSlot(slot)}
-                      className={`py-2.5 px-2 rounded-md border text-xs font-medium tabular-nums transition-colors flex flex-col items-center justify-center min-h-[46px] ${
-                        isBooked
-                          ? 'bg-[#F5F1EE] border-[#E5DDD6] text-[#9E948E] cursor-not-allowed'
-                          : isPicked
-                          ? 'bg-[#121215] border-[#121215] text-white shadow-xs'
-                          : 'bg-white border-[#DFD6CE] text-[#121215] hover:border-[#BE185D]'
-                      }`}
-                    >
-                      <span className={isBooked ? 'line-through' : ''}>{slot}</span>
-                      {isBooked && (
-                        <span className="inline-flex items-center gap-1 text-[10px] text-[#9D174D] mt-0.5">
-                          <Lock className="w-2.5 h-2.5" />
-                          Booked
-                        </span>
-                      )}
-                    </motion.button>
-                  );
-                })}
-              </motion.div>
-            </div>
-
-            {/* Step 4: Customer Details */}
-            <div className="space-y-3 pt-2 border-t border-[#EFE8E2]">
-              <p className="text-xs font-semibold text-[#121215]">4. Customer Details</p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] text-[#6B625D] mb-1">Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="e.g. Ananya Deshmukh"
-                    className="w-full px-3 py-2.5 text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-[#6B625D] mb-1">Mobile Number *</label>
-                  <input
-                    type="tel"
-                    required
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="10-digit mobile"
-                    className="w-full px-3 py-2.5 text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D] tabular-nums"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-[#6B625D] mb-1">Email Address *</label>
-                <input
-                  type="email"
-                  required
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full px-3 py-2.5 text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-[#6B625D] mb-1">Service Location</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['Queens Studio', 'Client Venue'] as const).map((loc) => (
-                    <motion.button
-                      key={loc}
-                      type="button"
-                      whileTap={{ scale: 0.96 }}
-                      onClick={() => setVenueType(loc)}
-                      className={`py-2 px-3 text-xs font-medium rounded-md border flex items-center justify-center gap-1.5 transition-colors ${
-                        venueType === loc
-                          ? 'bg-[#FDF2F8] border-[#BE185D] text-[#BE185D]'
-                          : 'bg-white border-[#DDD4CC] text-[#4F4743]'
-                      }`}
-                    >
-                      <MapPin className="w-3.5 h-3.5" />
-                      <span>{loc}</span>
-                    </motion.button>
-                  ))}
-                </div>
-              </div>
-
-              <AnimatePresence>
-                {venueType === 'Client Venue' && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.2, ease: ROYAL_EASE }}
-                  >
-                    <label className="block text-[11px] text-[#6B625D] mb-1">Venue Address *</label>
-                    <input
-                      type="text"
-                      required
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      placeholder="Hotel / Banquet / Residence address"
-                      className="w-full px-3 py-2.5 text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <div>
-                <label className="block text-[11px] text-[#6B625D] mb-1">
-                  Skin Tone / Look Preferences (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Soft rose eyes, sensitive skin, floral bun"
-                  className="w-full px-3 py-2.5 text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                />
-              </div>
-            </div>
-
-            {/* Step 5 & 6: Payment Selection or Request for Price */}
-            {hidePrices ? (
-              <div className="pt-3 border-t border-[#EFE8E2] space-y-3">
-                <p className="text-xs text-[#574F4B]">
-                  Share your preferred package &amp; date — our studio admin will contact you directly with custom bridal pricing.
-                </p>
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.015 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() =>
-                    openPriceRequest({
-                      itemType: 'makeup',
-                      itemId: selectedPackage.id,
-                      itemName: `${selectedPackage.name}${selectedDate ? ` (${formatDisplayDate(selectedDate)}${selectedTimeSlot ? `, ${selectedTimeSlot}` : ''})` : ''}`,
-                      itemCategory: selectedPackage.category,
-                      itemImageUrl: selectedPackage.imageUrl,
-                    })
-                  }
-                  className="royal-sheen w-full py-3.5 px-5 text-sm font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md flex items-center justify-center gap-2"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Request for Price &amp; Consultation</span>
-                </motion.button>
-              </div>
-            ) : (
-              <>
-                <div className="space-y-3 pt-2 border-t border-[#EFE8E2]">
-                  <p className="text-xs font-semibold text-[#121215]">5. Payment Option</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(['25% Booking Advance', 'Full Payment'] as const).map((plan) => (
-                      <motion.button
-                        key={plan}
+                  <form onSubmit={handleConfirmBooking} className="space-y-4">
+                    {/* Selected Summary Strip */}
+                    <div className="p-3.5 rounded-xl bg-[#FFF5F9] border border-[#F3DCE6] flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <p className="font-bold text-[#3B0A2A]">
+                          {formatDisplayDate(selectedDate)} · {selectedTimeSlot}
+                        </p>
+                        <p className="text-[#6B4A5B] mt-0.5">
+                          Total: {formatINR(bookingPkg.price)} ({bookingPkg.duration})
+                        </p>
+                      </div>
+                      <button
                         type="button"
-                        whileTap={{ scale: 0.96 }}
-                        onClick={() => setPaymentPlan(plan)}
-                        className={`py-2 px-2.5 text-xs font-medium rounded-md border transition-colors ${
-                          paymentPlan === plan
-                            ? 'bg-[#121215] border-[#121215] text-white'
-                            : 'bg-white border-[#DDD4CC] text-[#4F4743]'
-                        }`}
+                        onClick={() => setStep(1)}
+                        className="text-[#C81E68] font-semibold hover:underline shrink-0"
                       >
-                        {plan}
-                      </motion.button>
-                    ))}
-                  </div>
+                        Change
+                      </button>
+                    </div>
 
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                    aria-label="Payment method"
-                    className="w-full px-3 py-2.5 text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md focus:outline-none focus:border-[#BE185D]"
-                  >
-                    {PAYMENT_METHODS.map((method) => (
-                      <option key={method} value={method}>
-                        {method}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3B0A2A] mb-1">
+                          Your Full Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          placeholder="e.g. Priya Sharma"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl focus:outline-none focus:border-[#C81E68]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3B0A2A] mb-1">
+                          Mobile / WhatsApp *
+                        </label>
+                        <input
+                          type="tel"
+                          required
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          placeholder="10-digit number"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl tabular-nums focus:outline-none focus:border-[#C81E68]"
+                        />
+                      </div>
+                    </div>
 
-                {formError && (
-                  <motion.p
-                    role="alert"
-                    initial={{ opacity: 0, x: -6 }}
-                    animate={{ opacity: 1, x: [0, -4, 4, -2, 0] }}
-                    transition={{ duration: 0.35 }}
-                    className="text-xs font-medium text-[#9D174D] bg-[#FDF2F8] border border-[#FBCFE8] px-3.5 py-2.5 rounded-md"
-                  >
-                    {formError}
-                  </motion.p>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#3B0A2A] mb-1">
+                        Where do you want the makeup?
+                      </label>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {(['Queens Studio', 'Client Venue'] as const).map((loc) => (
+                          <button
+                            key={loc}
+                            type="button"
+                            onClick={() => setVenueType(loc)}
+                            className={`py-2.5 px-3 min-h-[44px] text-xs font-semibold rounded-xl border flex items-center justify-center gap-1.5 transition-colors ${
+                              venueType === loc
+                                ? 'bg-[#FCE7F3] border-[#C81E68] text-[#9D174D]'
+                                : 'bg-white border-[#E5CAD7] text-[#5C3D4E]'
+                            }`}
+                          >
+                            <MapPin className="w-3.5 h-3.5" />
+                            <span>{loc === 'Queens Studio' ? 'At Studio' : 'At My Venue'}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {venueType === 'Client Venue' && (
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3B0A2A] mb-1">
+                          Venue Address *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={address}
+                          onChange={(e) => setAddress(e.target.value)}
+                          placeholder="Hotel / Banquet / Home address"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl focus:outline-none focus:border-[#C81E68]"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#3B0A2A] mb-1">
+                        Email (Optional)
+                      </label>
+                      <input
+                        type="email"
+                        value={customerEmail}
+                        onChange={(e) => setCustomerEmail(e.target.value)}
+                        placeholder="Optional for booking confirmation"
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl focus:outline-none focus:border-[#C81E68]"
+                      />
+                    </div>
+
+                    <div className="rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] p-3.5 flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-[#15803D] text-white flex items-center justify-center shrink-0">
+                        <Banknote className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#14532D]">
+                          Cash Only — Pay at Studio / Venue
+                        </p>
+                        <p className="text-[11px] text-[#166534]">
+                          No online payment needed. Pay {formatINR(payableNow)} in cash directly at
+                          your appointment.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#3B0A2A] mb-1">
+                        Any Note / Look Preference (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="e.g. Soft glam, floral bun..."
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl focus:outline-none focus:border-[#C81E68]"
+                      />
+                    </div>
+
+                    {formError && (
+                      <p className="text-xs font-medium text-[#9D174D] bg-[#FCE7F3] px-3.5 py-2 rounded-xl">
+                        {formError}
+                      </p>
+                    )}
+
+                    <div className="pt-3 border-t border-[#F3DCE6] flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setStep(1)}
+                        className="px-4 py-3 min-h-[48px] text-xs font-semibold text-[#5C3D4E] border border-[#E5CAD7] rounded-xl inline-flex items-center gap-1"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="submit"
+                        className="royal-sheen flex-1 py-3 px-5 min-h-[48px] text-sm font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] rounded-xl inline-flex items-center justify-center gap-2 shadow-md"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>Confirm Cash Booking ({formatINR(payableNow)})</span>
+                      </button>
+                    </div>
+                  </form>
                 )}
-
-                <div className="pt-2 border-t border-[#EFE8E2]">
-                  <div className="flex items-center justify-between text-sm mb-3">
-                    <span className="text-[#574F4B]">Payable Now ({paymentPlan})</span>
-                    <motion.span
-                      key={payableNow}
-                      initial={{ scale: 1.12, color: '#BE185D' }}
-                      animate={{ scale: 1, color: '#121215' }}
-                      transition={{ duration: 0.25 }}
-                      className="text-lg font-semibold tabular-nums"
-                    >
-                      {formatINR(payableNow)}
-                    </motion.span>
-                  </div>
-                  <motion.button
-                    type="submit"
-                    whileHover={{ scale: 1.015 }}
-                    whileTap={{ scale: 0.97 }}
-                    className="royal-sheen w-full py-3.5 px-5 text-sm font-medium text-white bg-[#BE185D] hover:bg-[#9D174D] transition-colors rounded-md flex items-center justify-center gap-2"
-                  >
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>Confirm Appointment &amp; Lock Slot</span>
-                  </motion.button>
-                </div>
-              </>
-            )}
-          </form>
-        </motion.div>
-      </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

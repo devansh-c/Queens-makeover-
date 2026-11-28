@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
+  CalendarDays,
   CalendarHeart,
   Check,
   Eye,
@@ -11,9 +12,13 @@ import {
   KeyRound,
   LayoutDashboard,
   Lock,
+  Mail,
+  MapPin,
+  MessageCircle,
   MessageSquareQuote,
   Package,
   Pencil,
+  Phone,
   PhoneCall,
   Plus,
   RotateCcw,
@@ -49,16 +54,18 @@ import {
 import { BrandLogo } from './BrandVisual';
 import { ROYAL_EASE } from './MotionPrimitives';
 import { PWAInstallButton } from './PWAWidgets';
-import { ADMIN_EMAIL, APP_MODE } from '../firebase';
+import { APP_MODE } from '../firebase';
 import {
   EditableCatalogItem,
   EditCatalogItemModal,
   ItemImagePicker,
   PriceInquiriesSection,
 } from './AdminItemTools';
+import { AdminLehengaCalendar } from './AdminLehengaCalendar';
 
 type AdminSection =
   | 'overview'
+  | 'calendar'
   | 'inquiries'
   | 'appointments'
   | 'packages'
@@ -73,6 +80,7 @@ const SIDEBAR_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'calendar', label: 'Lehenga Calendar', icon: CalendarDays },
   { id: 'inquiries', label: 'Price Requests', icon: PhoneCall },
   { id: 'appointments', label: 'Appointments & Slots', icon: CalendarHeart },
   { id: 'packages', label: 'Makeup Packages', icon: Sparkles },
@@ -125,11 +133,13 @@ export function AdminPanelView() {
     deleteOrder,
     addTestimonial,
     deleteTestimonial,
+    deleteCustomer,
   } = useStore();
 
   const [section, setSection] = useState<AdminSection>('overview');
   const [editingItem, setEditingItem] = useState<EditableCatalogItem | null>(null);
   const [pinInput, setPinInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
   // Appointments & Slot Blocker state
@@ -151,7 +161,9 @@ export function AdminPanelView() {
   const [pkgImageUrl, setPkgImageUrl] = useState('');
 
   // Lehenga Tab & Add Form
-  const [lehengaSubTab, setLehengaSubTab] = useState<'inventory' | 'bookings'>('inventory');
+  const [lehengaSubTab, setLehengaSubTab] = useState<'inventory' | 'bookings' | 'calendar'>(
+    'inventory'
+  );
   const [showAddLehenga, setShowAddLehenga] = useState(false);
   const [lhgName, setLhgName] = useState('');
   const [lhgCat, setLhgCat] = useState<LehengaCategory>('Bridal');
@@ -179,7 +191,8 @@ export function AdminPanelView() {
   const [prdDesc, setPrdDesc] = useState('');
   const [prdImageUrl, setPrdImageUrl] = useState('');
 
-  // Testimonials Add Form
+  // Testimonials Add Form & Customer Search
+  const [customerSearch, setCustomerSearch] = useState('');
   const [revName, setRevName] = useState('');
   const [revEvent, setRevEvent] = useState('Bridal Makeup Client');
   const [revCity, setRevCity] = useState('Mumbai');
@@ -229,66 +242,114 @@ export function AdminPanelView() {
     });
   }, [appointments, apptSearch, apptStatusFilter]);
 
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.phone.includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.address.toLowerCase().includes(q)
+    );
+  }, [users, customerSearch]);
+
+  const getCustomerActivity = (u: { id: string; phone: string; email: string }) => {
+    const normPhone = u.phone.replace(/\D/g, '');
+    const normEmail = u.email.trim().toLowerCase();
+    const matchCustomer = (uid?: string | null, phone?: string, email?: string) => {
+      if (uid && uid === u.id) return true;
+      if (normPhone.length >= 10 && phone && phone.replace(/\D/g, '').endsWith(normPhone.slice(-10))) {
+        return true;
+      }
+      if (normEmail && email && email.trim().toLowerCase() === normEmail) return true;
+      return false;
+    };
+    return {
+      appts: appointments.filter((a) => matchCustomer(a.userId, a.customerPhone, a.customerEmail))
+        .length,
+      lehengas: lehengaBookings.filter((b) =>
+        matchCustomer(b.userId, b.customerPhone, b.customerEmail)
+      ).length,
+      orders: orders.filter((o) => matchCustomer(o.userId, o.customerPhone, o.customerEmail))
+        .length,
+      inquiries: priceInquiries.filter((i) =>
+        matchCustomer(undefined, i.customerPhone, i.customerEmail)
+      ).length,
+    };
+  };
+
   const handleUnlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setPinError(null);
     const res = await unlockAdmin(pinInput);
-    if (!res.ok) setPinError(res.error ?? 'Invalid PIN');
-    else setPinInput('');
-  };
-
-  const handleQuickUnlock = async () => {
-    setPinError(null);
-    const res = await unlockAdmin('2026');
-    if (!res.ok) {
-      setPinError('Custom PIN is active. Please enter your updated Admin PIN above.');
+    if (!res.ok) setPinError(res.error ?? 'Incorrect password.');
+    else {
+      setPinInput('');
+      setShowPassword(false);
     }
   };
 
-  // Admin PIN Gate
+  // Streamlined Password-Only Admin Login Gate
   if (!isAdminUnlocked) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-14 bg-[#FAF8F6]">
+      <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-[#3B0A2A] via-[#5B103C] to-[#1E0816]">
         <motion.div
           initial={{ opacity: 0, y: 18, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.4, ease: ROYAL_EASE }}
-          className="w-full max-w-md bg-white border border-[#E7DFD8] p-7 sm:p-9 shadow-sm"
+          transition={{ duration: 0.35, ease: ROYAL_EASE }}
+          className="w-full max-w-sm bg-white rounded-2xl border border-[#F3DCE6] p-7 sm:p-8 shadow-2xl"
         >
-          <div className="flex items-center justify-between pb-5 border-b border-[#EFE8E2]">
-            <div className="flex items-center gap-3">
-              <BrandLogo className="w-9 h-9 rounded-lg shrink-0" />
-              <span className="font-serif text-xl font-semibold tracking-wide text-[#121215]">
-                Admin Command Center
-              </span>
-            </div>
-            <Lock className="w-4 h-4 text-[#BE185D]" />
+          <div className="flex flex-col items-center text-center pb-5 border-b border-[#F3DCE6]">
+            <BrandLogo className="w-14 h-14 rounded-2xl shadow-sm" />
+            <h1 className="mt-3.5 font-serif text-2xl font-bold text-[#3B0A2A]">
+              Admin Panel Login
+            </h1>
+            <p className="mt-1 text-xs text-[#7A596B]">
+              Enter your admin password to continue
+            </p>
           </div>
-
-          <p className="mt-5 text-sm text-[#574F4B] leading-relaxed">
-            Manage makeup appointments, studio time slots, lehenga rentals, cosmetics inventory,
-            customer orders, testimonials, and live promotional offers from one place.
-          </p>
 
           <form onSubmit={handleUnlockSubmit} className="mt-6 space-y-4">
             <div>
-              <label className="block text-xs font-medium text-[#121215] mb-1.5">
-                Studio Admin PIN
+              <label
+                htmlFor="admin-password-input"
+                className="block text-xs font-semibold text-[#3B0A2A] mb-1.5"
+              >
+                Admin Password
               </label>
-              <input
-                type="password"
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Enter Admin PIN (Default: 2026)"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F6] border border-[#DDD4CC] rounded-md tabular-nums focus:outline-none focus:border-[#BE185D]"
-              />
+              <div className="relative">
+                <input
+                  id="admin-password-input"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoFocus
+                  autoComplete="current-password"
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  placeholder="Enter Admin Password"
+                  className="w-full pl-3.5 pr-11 py-3 text-sm bg-[#FFF9FB] border border-[#E5CAD7] rounded-xl text-[#24101C] focus:outline-none focus:border-[#C81E68]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#7A596B] hover:text-[#C81E68]"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {pinError && (
               <motion.p
                 role="alert"
                 animate={{ x: [0, -4, 4, -2, 0] }}
-                className="text-xs text-[#9D174D] bg-[#FDF2F8] border border-[#FBCFE8] px-3 py-2 rounded-md"
+                className="text-xs text-[#9D174D] bg-[#FCE7F3] border border-[#F9A8D4] px-3.5 py-2.5 rounded-xl font-medium"
               >
                 {pinError}
               </motion.p>
@@ -297,46 +358,12 @@ export function AdminPanelView() {
             <motion.button
               type="submit"
               whileTap={{ scale: 0.97 }}
-              className="royal-sheen w-full py-3 text-xs font-medium text-white bg-[#121215] hover:bg-[#BE185D] transition-colors rounded-md flex items-center justify-center gap-2"
+              className="royal-sheen w-full py-3 min-h-[46px] text-sm font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all rounded-xl shadow-sm flex items-center justify-center gap-2"
             >
               <Unlock className="w-4 h-4" />
-              <span>Unlock with Studio PIN</span>
+              <span>Unlock Admin Panel</span>
             </motion.button>
           </form>
-
-          <div className="mt-4 pt-4 border-t border-[#EFE8E2] space-y-3">
-            <button
-              type="button"
-              onClick={async () => {
-                setPinError(null);
-                const res = await signInWithGoogle();
-                if (!res.ok) setPinError(res.error ?? 'Google Sign-In failed.');
-              }}
-              className="w-full py-2.5 px-4 min-h-[44px] bg-[#FAF8F6] hover:bg-[#FDF2F8] border border-[#B88A32]/60 text-xs font-medium text-[#121215] rounded-md transition-colors flex items-center justify-center gap-2"
-            >
-              <ShieldCheck className="w-4 h-4 text-[#BE185D]" />
-              <span>Sign in with Owner Google ({ADMIN_EMAIL})</span>
-            </button>
-
-            <div className="flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={handleQuickUnlock}
-                className="text-xs font-medium text-[#BE185D] hover:underline"
-              >
-                One-Click Demo Unlock (PIN: 2026)
-              </button>
-              {APP_MODE !== 'admin' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('home')}
-                  className="text-xs text-[#6B625D] hover:text-[#121215]"
-                >
-                  Back to Store
-                </button>
-              )}
-            </div>
-          </div>
         </motion.div>
       </div>
     );
@@ -448,11 +475,19 @@ export function AdminPanelView() {
     e.preventDefault();
     const res = await updateAdminPin(newPinInput);
     if (res.ok) {
-      setPinUpdateMsg('Admin PIN changed successfully.');
+      setPinUpdateMsg('Admin password changed successfully.');
       setNewPinInput('');
     } else {
-      setPinUpdateMsg(res.error ?? 'Failed to update PIN.');
+      setPinUpdateMsg(res.error ?? 'Failed to update password.');
     }
+  };
+
+  const handleExitToStore = () => {
+    if (typeof window !== 'undefined' && window.location.hash.toLowerCase() === '#admin') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    setActiveTab('home');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const activeSectionMeta = SIDEBAR_ITEMS.find((s) => s.id === section)!;
@@ -478,10 +513,12 @@ export function AdminPanelView() {
             {SIDEBAR_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = section === item.id;
-              const newInquiriesCount =
+              const badgeCount =
                 item.id === 'inquiries'
                   ? priceInquiries.filter((i) => i.status === 'New').length
-                  : 0;
+                  : item.id === 'customers'
+                    ? users.length
+                    : 0;
               return (
                 <button
                   key={item.id}
@@ -504,9 +541,9 @@ export function AdminPanelView() {
                     <Icon className="w-4 h-4 shrink-0" />
                     <span>{item.label}</span>
                   </span>
-                  {newInquiriesCount > 0 && (
+                  {badgeCount > 0 && (
                     <span className="relative z-10 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#B88A32] text-[#121215] tabular-nums">
-                      {newInquiriesCount}
+                      {badgeCount}
                     </span>
                   )}
                 </button>
@@ -518,10 +555,7 @@ export function AdminPanelView() {
             {APP_MODE !== 'admin' && (
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab('home');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={handleExitToStore}
                 className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#E8D5AE] border border-[#E8D5AE]/30 hover:bg-white/5 rounded-md transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -582,7 +616,7 @@ export function AdminPanelView() {
               {APP_MODE !== 'admin' && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab('home')}
+                  onClick={handleExitToStore}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium text-[#121215] border border-[#D8CEC6] hover:border-[#121215] rounded-md whitespace-nowrap"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -787,6 +821,16 @@ export function AdminPanelView() {
                       <div className="mt-4 grid grid-cols-2 gap-2.5">
                         <button
                           type="button"
+                          onClick={() => setSection('calendar')}
+                          className="p-3 text-left border border-[#E7DFD8] hover:border-[#BE185D] rounded-md transition-colors"
+                        >
+                          <p className="text-xs font-semibold text-[#121215]">Lehenga Calendar</p>
+                          <p className="text-[11px] text-[#6B625D] mt-0.5">
+                            Mark unavailable dates per lehenga
+                          </p>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setSection('inquiries')}
                           className="p-3 text-left border border-[#E7DFD8] hover:border-[#BE185D] rounded-md transition-colors"
                         >
@@ -794,17 +838,6 @@ export function AdminPanelView() {
                           <p className="text-[11px] text-[#6B625D] mt-0.5">
                             Call / WhatsApp customer leads
                           </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSection('packages');
-                            setShowAddPkg(true);
-                          }}
-                          className="p-3 text-left border border-[#E7DFD8] hover:border-[#BE185D] rounded-md transition-colors"
-                        >
-                          <p className="text-xs font-semibold text-[#121215]">+ Makeup Package</p>
-                          <p className="text-[11px] text-[#6B625D] mt-0.5">Add bridal/party tier</p>
                         </button>
                         <button
                           type="button"
@@ -833,6 +866,9 @@ export function AdminPanelView() {
                   </div>
                 </motion.div>
               )}
+
+              {/* 1A. LEHENGA AVAILABILITY CALENDAR */}
+              {section === 'calendar' && <AdminLehengaCalendar />}
 
               {/* 1B. CUSTOMER PRICE REQUESTS */}
               {section === 'inquiries' && <PriceInquiriesSection />}
@@ -1261,6 +1297,17 @@ export function AdminPanelView() {
                       >
                         Rental &amp; Purchase Bookings ({lehengaBookings.length})
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setLehengaSubTab('calendar')}
+                        className={`px-4 py-2 text-xs font-medium rounded-md ${
+                          lehengaSubTab === 'calendar'
+                            ? 'bg-white text-[#BE185D] shadow-xs'
+                            : 'text-[#574F4B]'
+                        }`}
+                      >
+                        Booking Calendar
+                      </button>
                     </div>
 
                     {lehengaSubTab === 'inventory' && (
@@ -1275,7 +1322,9 @@ export function AdminPanelView() {
                     )}
                   </div>
 
-                  {lehengaSubTab === 'inventory' ? (
+                  {lehengaSubTab === 'calendar' ? (
+                    <AdminLehengaCalendar />
+                  ) : lehengaSubTab === 'inventory' ? (
                     <>
                       {showAddLehenga && (
                         <form
@@ -1891,40 +1940,206 @@ export function AdminPanelView() {
                   transition={{ duration: 0.24, ease: ROYAL_EASE }}
                   className="space-y-6"
                 >
-                  <div className="bg-white border border-[#E7DFD8] overflow-hidden">
-                    <div className="p-5 border-b border-[#EFE8E2]">
-                      <h2 className="font-serif text-2xl font-semibold text-[#121215]">
-                        Registered Customers ({users.length})
-                      </h2>
+                  <div className="bg-white border border-[#E7DFD8] overflow-hidden rounded-xl">
+                    <div className="p-5 border-b border-[#EFE8E2] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h2 className="font-serif text-2xl font-semibold text-[#121215]">
+                          Registered Customers ({filteredCustomers.length})
+                        </h2>
+                        <p className="text-xs text-[#6B625D] mt-0.5">
+                          Every customer who registers or signs in appears here with full contact
+                          details and bookings summary.
+                        </p>
+                      </div>
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-3.5 h-3.5 text-[#8C817A] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={customerSearch}
+                          onChange={(e) => setCustomerSearch(e.target.value)}
+                          placeholder="Search name, phone, city..."
+                          className="w-full pl-8 pr-3 py-2 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-lg focus:outline-none focus:border-[#BE185D]"
+                        />
+                      </div>
                     </div>
-                    {users.length === 0 ? (
+
+                    {filteredCustomers.length === 0 ? (
                       <p className="p-6 text-sm text-[#6B625D]">
-                        No customers have signed up yet. Accounts created on the Account screen will
-                        appear here.
+                        {users.length === 0
+                          ? 'No customers have registered yet. As soon as a customer registers or logs in on the app, their full details appear here.'
+                          : 'No customers match your search filter.'}
                       </p>
                     ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-xs">
-                          <thead>
-                            <tr className="border-b border-[#EFE8E2] bg-[#FAF8F6] text-[#6B625D]">
-                              <th className="py-3 px-4 font-medium">Name</th>
-                              <th className="py-3 px-4 font-medium">Mobile</th>
-                              <th className="py-3 px-4 font-medium">Email</th>
-                              <th className="py-3 px-4 font-medium">Address</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#F2EBE5]">
-                            {users.map((u) => (
-                              <tr key={u.id}>
-                                <td className="py-3 px-4 font-medium text-[#121215]">{u.name}</td>
-                                <td className="py-3 px-4 tabular-nums">{u.phone}</td>
-                                <td className="py-3 px-4">{u.email}</td>
-                                <td className="py-3 px-4 text-[#6B625D]">{u.address}</td>
+                      <>
+                        {/* Mobile Cards View */}
+                        <div className="md:hidden divide-y divide-[#F2EBE5]">
+                          {filteredCustomers.map((u) => {
+                            const act = getCustomerActivity(u);
+                            const digits = u.phone.replace(/\D/g, '');
+                            const waNum =
+                              digits.length === 10 ? `91${digits}` : digits;
+                            return (
+                              <div key={u.id} className="p-4 space-y-2.5 text-xs">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-sm text-[#121215] truncate">
+                                      {u.name}
+                                    </p>
+                                    <p className="text-[11px] text-[#786E68] mt-0.5">
+                                      {u.authMethod ?? 'Form Register'} · Joined{' '}
+                                      {formatDisplayDate(u.createdAt.slice(0, 10))}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteCustomer(u.id)}
+                                    aria-label={`Remove ${u.name}`}
+                                    className="p-1.5 text-[#8C817A] hover:text-[#BE185D] shrink-0"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+
+                                <div className="space-y-1 text-[#574F4B]">
+                                  {u.phone && (
+                                    <p className="flex items-center gap-1.5 tabular-nums font-medium text-[#121215]">
+                                      <Phone className="w-3.5 h-3.5 text-[#BE185D] shrink-0" />
+                                      <span>{u.phone}</span>
+                                    </p>
+                                  )}
+                                  {u.email && (
+                                    <p className="flex items-center gap-1.5 break-all">
+                                      <Mail className="w-3.5 h-3.5 text-[#8C817A] shrink-0" />
+                                      <span>{u.email}</span>
+                                    </p>
+                                  )}
+                                  {u.address && (
+                                    <p className="flex items-start gap-1.5">
+                                      <MapPin className="w-3.5 h-3.5 text-[#8C817A] shrink-0 mt-0.5" />
+                                      <span>{u.address}</span>
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F2EBE5]">
+                                  <span className="text-[11px] text-[#6B625D] tabular-nums">
+                                    {act.appts} Appts · {act.lehengas} Lehengas · {act.orders}{' '}
+                                    Orders · {act.inquiries} Price Req
+                                  </span>
+                                  {digits.length >= 10 && (
+                                    <div className="flex items-center gap-1.5">
+                                      <a
+                                        href={`tel:${digits}`}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-[#121215] bg-[#FAF8F6] border border-[#DDD4CC] rounded-md"
+                                      >
+                                        <Phone className="w-3 h-3" />
+                                        <span>Call</span>
+                                      </a>
+                                      <a
+                                        href={`https://wa.me/${waNum}?text=${encodeURIComponent(
+                                          `Namaste ${u.name}! Welcome to Queens Makeover. How may we assist you today?`
+                                        )}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-[#15803D] rounded-md"
+                                      >
+                                        <MessageCircle className="w-3 h-3" />
+                                        <span>WhatsApp</span>
+                                      </a>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Tablet & Desktop Table View */}
+                        <div className="hidden md:block overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="border-b border-[#EFE8E2] bg-[#FAF8F6] text-[#6B625D]">
+                                <th className="py-3 px-4 font-medium">Customer &amp; Joined</th>
+                                <th className="py-3 px-4 font-medium">Mobile &amp; Quick Contact</th>
+                                <th className="py-3 px-4 font-medium">Email</th>
+                                <th className="py-3 px-4 font-medium">Address</th>
+                                <th className="py-3 px-4 font-medium">Activity</th>
+                                <th className="py-3 px-4 font-medium text-right">Action</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                            </thead>
+                            <tbody className="divide-y divide-[#F2EBE5]">
+                              {filteredCustomers.map((u) => {
+                                const act = getCustomerActivity(u);
+                                const digits = u.phone.replace(/\D/g, '');
+                                const waNum =
+                                  digits.length === 10 ? `91${digits}` : digits;
+                                return (
+                                  <tr key={u.id} className="hover:bg-[#FAF8F6]/70">
+                                    <td className="py-3.5 px-4">
+                                      <p className="font-semibold text-[#121215]">{u.name}</p>
+                                      <p className="text-[11px] text-[#786E68] mt-0.5 tabular-nums">
+                                        {u.authMethod ?? 'Form Register'} ·{' '}
+                                        {formatDisplayDate(u.createdAt.slice(0, 10))}
+                                      </p>
+                                    </td>
+                                    <td className="py-3.5 px-4">
+                                      <p className="font-semibold text-[#121215] tabular-nums">
+                                        {u.phone || '—'}
+                                      </p>
+                                      {digits.length >= 10 && (
+                                        <div className="mt-1.5 flex items-center gap-1.5">
+                                          <a
+                                            href={`tel:${digits}`}
+                                            className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-medium text-[#121215] border border-[#DDD4CC] hover:border-[#BE185D] rounded"
+                                          >
+                                            <Phone className="w-3 h-3" />
+                                            <span>Call</span>
+                                          </a>
+                                          <a
+                                            href={`https://wa.me/${waNum}?text=${encodeURIComponent(
+                                              `Namaste ${u.name}! Welcome to Queens Makeover. How may we assist you today?`
+                                            )}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-medium text-white bg-[#15803D] hover:bg-[#166534] rounded"
+                                          >
+                                            <MessageCircle className="w-3 h-3" />
+                                            <span>WhatsApp</span>
+                                          </a>
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td className="py-3.5 px-4 text-[#574F4B]">
+                                      {u.email || '—'}
+                                    </td>
+                                    <td className="py-3.5 px-4 text-[#6B625D] max-w-[220px]">
+                                      {u.address || '—'}
+                                    </td>
+                                    <td className="py-3.5 px-4 text-[11px] text-[#574F4B] tabular-nums whitespace-nowrap">
+                                      <p>
+                                        {act.appts} Appt · {act.lehengas} Lehenga
+                                      </p>
+                                      <p className="text-[#8C817A]">
+                                        {act.orders} Order · {act.inquiries} Price Req
+                                      </p>
+                                    </td>
+                                    <td className="py-3.5 px-4 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => deleteCustomer(u.id)}
+                                        aria-label={`Remove ${u.name}`}
+                                        className="p-1.5 text-[#8C817A] hover:text-[#BE185D]"
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
                     )}
                   </div>
 
@@ -2228,16 +2443,16 @@ export function AdminPanelView() {
                       <div className="flex items-center gap-2">
                         <KeyRound className="w-4 h-4 text-[#BE185D]" />
                         <h3 className="font-serif text-xl font-semibold text-[#121215]">
-                          Change Admin PIN
+                          Change Admin Password
                         </h3>
                       </div>
                       <input
                         type="password"
-                        minLength={4}
+                        minLength={6}
                         required
                         value={newPinInput}
                         onChange={(e) => setNewPinInput(e.target.value)}
-                        placeholder="New PIN (min 4 chars)"
+                        placeholder="New Password (min 6 chars)"
                         className="w-full px-3 py-2 text-xs bg-[#FAF8F6] border border-[#DDD4CC] rounded-md"
                       />
                       {pinUpdateMsg && (
@@ -2247,7 +2462,7 @@ export function AdminPanelView() {
                         type="submit"
                         className="w-full py-2.5 text-xs font-medium text-white bg-[#121215] hover:bg-[#BE185D] rounded-md"
                       >
-                        Update Admin PIN
+                        Update Admin Password
                       </button>
                     </form>
 

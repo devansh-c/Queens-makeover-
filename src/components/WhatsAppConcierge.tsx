@@ -29,7 +29,13 @@ export function WhatsAppConcierge({
 }) {
   const { studioSettings } = useStore();
   const [customMessage, setCustomMessage] = useState(QUICK_INQUIRIES[0].text);
-  const whatsappPhone = studioSettings.whatsappPhone.replace(/\D/g, '') || '919876543210';
+  const rawDigits = studioSettings.whatsappPhone.replace(/\D/g, '');
+  const whatsappPhone =
+    !rawDigits || rawDigits === '919876543210' || rawDigits === '9876543210'
+      ? '918299076808'
+      : rawDigits.length === 10
+        ? `91${rawDigits}`
+        : rawDigits;
 
   const whatsappHref = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(customMessage)}`;
 
@@ -44,17 +50,17 @@ export function WhatsAppConcierge({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-            className="fixed bottom-24 lg:bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] max-w-sm bg-white border border-[#E7DFD8] shadow-2xl rounded-lg overflow-hidden origin-bottom-right"
+            className="fixed bottom-24 md:bottom-20 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] max-w-sm bg-white border border-[#F3DCE6] shadow-2xl rounded-2xl overflow-hidden origin-bottom-right"
           >
-            <div className="bg-[#121215] text-white px-5 py-4 flex items-center justify-between">
+            <div className="bg-gradient-to-r from-[#4C0D36] via-[#831843] to-[#BE185D] text-white px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <CrownMark className="w-4 h-4 text-[#E8D5AE]" />
+                <CrownMark className="w-4 h-4 text-[#FDE68A]" />
                 <div>
                   <p className="font-serif text-lg font-semibold leading-none">
-                    Royal WhatsApp Concierge
+                    WhatsApp Support
                   </p>
-                  <p className="text-[11px] text-[#E8D5AE] mt-1">
-                    Replies within 10 mins · {studioSettings.studioHours}
+                  <p className="text-[11px] text-[#FDE68A] mt-1">
+                    +91 {whatsappPhone.slice(-10)} · {studioSettings.studioHours}
                   </p>
                 </div>
               </div>
@@ -132,7 +138,7 @@ export function WhatsAppConcierge({
         whileTap={{ scale: 0.94 }}
         onClick={() => onToggle(!isOpen)}
         aria-label="Open WhatsApp bridal concierge"
-        className="royal-sheen fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-40 inline-flex items-center gap-2 px-4 py-3 text-xs font-medium text-white bg-[#121215] hover:bg-[#BE185D] border border-[#B88A32]/60 shadow-lg rounded-full transition-colors min-h-[44px]"
+        className="royal-sheen fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40 inline-flex items-center gap-2 px-4 py-3 text-xs font-semibold text-white bg-[#16A34A] hover:bg-[#15803D] border border-white/25 shadow-lg rounded-full transition-colors min-h-[44px]"
       >
         <motion.span
           animate={{ rotate: isOpen ? 18 : [0, -8, 8, 0] }}
@@ -142,9 +148,9 @@ export function WhatsAppConcierge({
               : { duration: 3.6, repeat: Infinity, repeatDelay: 4, ease: 'easeInOut' }
           }
         >
-          <MessageCircle className="w-4 h-4 text-[#E8D5AE]" />
+          <MessageCircle className="w-4 h-4 text-white" />
         </motion.span>
-        <span className="hidden sm:inline">WhatsApp Concierge</span>
+        <span className="hidden sm:inline">WhatsApp Us</span>
       </motion.button>
     </>
   );
