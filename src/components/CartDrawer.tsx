@@ -143,7 +143,7 @@ export function CartDrawer() {
             className="w-full max-w-md bg-white h-full flex flex-col shadow-2xl border-l border-[#E7DFD8]"
           >
             {/* Colorful Header */}
-            <div className="px-6 py-4 bg-gradient-to-r from-[#FFF0F6] to-[#FFFBEB] border-b border-[#F3DCE6]">
+            <div className="px-6 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-4 bg-gradient-to-r from-[#FFF0F6] to-[#FFFBEB] border-b border-[#F3DCE6]">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="font-serif text-2xl font-bold text-[#3B0A2A]">

@@ -76,8 +76,8 @@ jobs:
           npx capacitor-assets generate --android --iconBackgroundColor '#2D040D' --iconBackgroundColorDark '#2D040D' --splashBackgroundColor '#2D040D' --splashBackgroundColorDark '#2D040D'
           npx cap sync android
 
-      - name: Configure Play Store Target SDK 35 & Version Code
-        run: node scripts/configure-android-release.mjs sdk
+      - name: Configure Play Store Target SDK 35, Safe-Area Insets & Version Code
+        run: node scripts/configure-android-release.mjs sdk ${{ matrix.flavor }}
 
       - name: Configure Release Upload Keystore (when GitHub Secrets are set)
         if: matrix.buildAab

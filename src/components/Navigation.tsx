@@ -46,18 +46,23 @@ export function TopHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#F3DCE6] shadow-[0_1px_12px_rgba(190,24,93,0.05)]">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 lg:gap-8">
+    <header className="sticky top-0 z-40 bg-[#FFF9FB]/95 backdrop-blur-md border-b border-[#F3DCE6] shadow-[0_2px_14px_rgba(190,24,93,0.06)] pt-[env(safe-area-inset-top,0px)]">
+      {/* Subtle Royal Rose-Gold Accent Line */}
+      <div
+        className="h-[2.5px] w-full bg-gradient-to-r from-[#BE185D] via-[#D97706] to-[#BE185D]"
+        aria-hidden="true"
+      />
+      <div className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 h-[60px] sm:h-16 flex items-center justify-between gap-2 sm:gap-4 lg:gap-8">
         {/* Zone 1: Single-line Brand Wordmark */}
         <motion.button
           type="button"
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
           onClick={() => handleNav('home')}
-          className="flex items-center gap-2 text-[#3B0A2A] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C81E68]"
+          className="min-w-0 flex items-center gap-1.5 sm:gap-2.5 text-[#3B0A2A] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C81E68]"
         >
-          <BrandLogo className="w-8 h-8 rounded-lg shadow-xs shrink-0" />
-          <span className="font-serif text-lg sm:text-xl lg:text-2xl font-bold tracking-[0.05em]">
+          <BrandLogo className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg shadow-xs shrink-0" />
+          <span className="font-serif text-[15px] sm:text-xl lg:text-2xl font-bold tracking-[0.03em] sm:tracking-[0.05em] truncate">
             {studioSettings.brandName}
           </span>
         </motion.button>
@@ -100,14 +105,14 @@ export function TopHeader() {
         </nav>
 
         {/* Zone 3: Notification Bell + Primary Action */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <motion.button
             type="button"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.94 }}
             onClick={() => setNotificationsDrawerOpen(true)}
             aria-label={`Open notifications${unreadNotificationCount > 0 ? ` (${unreadNotificationCount} unread)` : ''}`}
-            className="relative inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[#F3DCE6] bg-[#FFF9FB] hover:bg-[#FFF1F6] text-[#3B0A2A] hover:text-[#BE185D] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E68]"
+            className="relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-[#F3DCE6] bg-white hover:bg-[#FFF1F6] text-[#3B0A2A] hover:text-[#BE185D] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E68]"
           >
             <Bell className="w-4 h-4" />
             {unreadNotificationCount > 0 && (
@@ -131,10 +136,11 @@ export function TopHeader() {
                 })
               }
               aria-label="Request for price quote"
-              className="royal-sheen inline-flex items-center gap-2 px-4 py-2 min-h-[40px] text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all duration-200 rounded-xl shadow-sm whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E68]"
+              className="royal-sheen inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 min-h-[38px] sm:min-h-[40px] text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all duration-200 rounded-xl shadow-sm whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E68]"
             >
-              <MessageCircle className="w-4 h-4" />
-              <span>Request Price</span>
+              <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="sm:hidden">Price</span>
+              <span className="hidden sm:inline">Request Price</span>
             </motion.button>
           ) : (
             <motion.button
@@ -143,9 +149,9 @@ export function TopHeader() {
               whileTap={{ scale: 0.95 }}
               onClick={() => setCartOpen(true)}
               aria-label={`Open shopping bag with ${cartCount} items`}
-              className="royal-sheen inline-flex items-center gap-2 px-4 py-2 min-h-[40px] text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all duration-200 rounded-xl shadow-sm whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E68]"
+              className="royal-sheen inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 min-h-[38px] sm:min-h-[40px] text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-[#BE185D] to-[#DB2777] hover:from-[#9D174D] hover:to-[#BE185D] transition-all duration-200 rounded-xl shadow-sm whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C81E68]"
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>Bag</span>
               <motion.span
                 key={cartCount}

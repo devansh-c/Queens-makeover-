@@ -57,7 +57,7 @@ export function ForegroundPushBanner() {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -18, scale: 0.98 }}
           transition={{ duration: 0.24, ease: ROYAL_EASE }}
-          className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md rounded-2xl bg-gradient-to-br from-[#3B0A2A] via-[#6B1246] to-[#26071B] text-white border border-[#FDE68A]/45 shadow-[0_20px_50px_rgba(38,7,27,0.45)] p-4"
+          className="fixed top-[calc(4.5rem+env(safe-area-inset-top,0px))] sm:top-[calc(5rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md rounded-2xl bg-gradient-to-br from-[#3B0A2A] via-[#6B1246] to-[#26071B] text-white border border-[#FDE68A]/45 shadow-[0_20px_50px_rgba(38,7,27,0.45)] p-4"
         >
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/12 border border-[#FDE68A]/35 flex items-center justify-center shrink-0">
@@ -188,7 +188,7 @@ export function CustomerNotificationDrawer() {
             className="relative z-10 w-full max-w-md bg-[#FFF9FB] h-full flex flex-col shadow-2xl border-l border-[#F3DCE6]"
           >
             {/* Header */}
-            <div className="px-5 py-4 bg-gradient-to-r from-[#3B0A2A] to-[#831843] text-white flex items-center justify-between">
+            <div className="px-5 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-4 bg-gradient-to-r from-[#3B0A2A] to-[#831843] text-white flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-white/12 border border-[#FDE68A]/35 flex items-center justify-center">
                   <BellRing className="w-4 h-4 text-[#FDE68A]" />

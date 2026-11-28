@@ -140,7 +140,7 @@ export function CustomerAuthGate() {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-gradient-to-br from-[#3B0A2A] via-[#6B1246] to-[#26071B] flex flex-col justify-between px-4 py-6 sm:px-6 lg:px-10">
+    <div className="min-h-[100dvh] w-full bg-gradient-to-br from-[#3B0A2A] via-[#6B1246] to-[#26071B] flex flex-col justify-between px-4 pt-[max(1.5rem,env(safe-area-inset-top,0px))] pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] sm:px-6 lg:px-10">
       <div className="flex-1 flex items-center justify-center w-full max-w-5xl mx-auto">
         <motion.div
           initial={{ opacity: 0 }}

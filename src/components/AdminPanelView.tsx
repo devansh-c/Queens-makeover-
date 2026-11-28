@@ -304,7 +304,7 @@ export function AdminPanelView() {
   // Streamlined Password-Only Admin Login Gate
   if (!isAdminUnlocked) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-[#3B0A2A] via-[#5B103C] to-[#1E0816]">
+      <div className="min-h-[100dvh] flex items-center justify-center px-4 pt-[max(3rem,env(safe-area-inset-top,0px))] pb-[max(3rem,env(safe-area-inset-bottom,0px))] bg-gradient-to-br from-[#3B0A2A] via-[#5B103C] to-[#1E0816]">
         <motion.div
           initial={{ opacity: 0, y: 18, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -512,7 +512,7 @@ export function AdminPanelView() {
       <div className="max-w-[1440px] mx-auto flex flex-col lg:flex-row">
         {/* Enterprise Sidebar (250px on Desktop) */}
         <aside className="lg:w-[256px] shrink-0 bg-[#121215] text-[#EDE5DD] lg:min-h-[calc(100vh-4rem)] border-r border-[#262326]">
-          <div className="p-5 border-b border-white/10">
+          <div className="px-5 pt-[max(1.25rem,env(safe-area-inset-top,0px))] pb-5 border-b border-white/10">
             <div className="flex items-center gap-2.5 text-white">
               <BrandLogo className="w-8 h-8 rounded-lg shrink-0" />
               <span className="font-serif text-lg font-semibold tracking-wider">
